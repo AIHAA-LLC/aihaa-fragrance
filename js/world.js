@@ -1,0 +1,1048 @@
+/* AIHAA — the 3D boutique.
+   A night-time street entrance that opens onto a lit shelf wall of AIHAA's real catalogue.
+   Talks to the UI (store.js) through window events:
+     in : aihaa:enter, aihaa:exit, aihaa:select {index}
+     out: aihaa:progress {p}, aihaa:ready, aihaa:inside, aihaa:outside, aihaa:pick {index}, aihaa:nowebgl */
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const emit = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
+const progress = (p) => emit("aihaa:progress", { p });
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const CATALOG = window.AIHAA_CATALOG ?? { sections: [], products: [] };
+const PRODUCTS = CATALOG.products;
+
+// Signage and labels are drawn to canvases, so the brand fonts must be ready first.
+try {
+  await Promise.race([
+    Promise.all([
+      document.fonts.load("600 100px Unbounded"),
+      document.fonts.load("400 30px Unbounded"),
+      document.fonts.load("400 24px 'JetBrains Mono'"),
+      document.fonts.load("600 40px Manrope"),
+      document.fonts.load("500 40px 'JetBrains Mono'"),
+    ]),
+    new Promise((r) => setTimeout(r, 2500)),
+  ]);
+} catch { /* fall back to system fonts */ }
+
+/* ======================================================================
+   Renderer, camera, post-processing
+   ====================================================================== */
+
+const canvas = document.getElementById("world");
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  if (!renderer.getContext()) throw new Error("no context");
+} catch (err) {
+  emit("aihaa:nowebgl");
+  throw err;
+}
+window.__aihaaWorld = true;
+document.documentElement.classList.add("webgl-ok");
+
+let pixelRatio = Math.min(devicePixelRatio, 1.5);
+renderer.setPixelRatio(pixelRatio);
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#05070c");
+scene.fog = new THREE.FogExp2("#070a11", 0.03);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.35;
+
+const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.05, 80);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bokeh = new BokehPass(scene, camera, { focus: 6, aperture: 0.002, maxblur: 0.011 });
+composer.addPass(bokeh);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.55, 0.92);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+progress(0.15);
+
+/* ======================================================================
+   Procedural textures (no image assets needed)
+   ====================================================================== */
+
+function fractalNoise(size, { octaves = 6, stretchX = 1, stretchY = 1, seed = 1 } = {}) {
+  let s = seed * 9301 + 49297;
+  const rand = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  const c = document.createElement("canvas");
+  c.width = c.height = size;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#808080";
+  ctx.fillRect(0, 0, size, size);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  for (let o = 0; o < octaves; o++) {
+    const cells = 4 * Math.pow(2, o);
+    const t = document.createElement("canvas");
+    t.width = Math.max(1, Math.round(cells / stretchX));
+    t.height = Math.max(1, Math.round(cells / stretchY));
+    const tctx = t.getContext("2d");
+    const img = tctx.createImageData(t.width, t.height);
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = rand() * 255;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v;
+      img.data[i + 3] = 255;
+    }
+    tctx.putImageData(img, 0, 0);
+    ctx.globalAlpha = 0.55 / (o * 0.6 + 1);
+    ctx.drawImage(t, 0, 0, size, size);
+  }
+  ctx.globalAlpha = 1;
+  return c;
+}
+
+// Map a grayscale canvas to a two-colour ramp, with contrast.
+function tint(src, a, b, contrast = 1, extra) {
+  const c = document.createElement("canvas");
+  c.width = src.width; c.height = src.height;
+  const ctx = c.getContext("2d");
+  ctx.drawImage(src, 0, 0);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  const ca = new THREE.Color(a), cb = new THREE.Color(b);
+  for (let i = 0; i < img.data.length; i += 4) {
+    let t = img.data[i] / 255;
+    t = Math.min(1, Math.max(0, (t - 0.5) * contrast + 0.5));
+    img.data[i] = (ca.r + (cb.r - ca.r) * t) * 255;
+    img.data[i + 1] = (ca.g + (cb.g - ca.g) * t) * 255;
+    img.data[i + 2] = (ca.b + (cb.b - ca.b) * t) * 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  extra?.(ctx, c);
+  return c;
+}
+
+function tex(canvasEl, repeat = 1, srgb = true) {
+  const t = new THREE.CanvasTexture(canvasEl);
+  t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+  t.repeat.set(repeat, repeat);
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const n1 = fractalNoise(512, { seed: 3 });
+const n2 = fractalNoise(512, { seed: 7, stretchX: 6 });
+const n3 = fractalNoise(512, { seed: 11, octaves: 7 });
+
+const plasterMap = tex(tint(n1, "#cdbfac", "#e6dccd", 1.4), 2);
+const plasterRough = tex(tint(n1, "#bbbbbb", "#ffffff", 1.2), 2, false);
+
+const travertineCanvas = tint(n2, "#d3c8b8", "#eee8de", 1.5, (ctx, c) => {
+  // fine veins and pores
+  ctx.globalAlpha = 0.18;
+  for (let i = 0; i < 70; i++) {
+    const y = Math.random() * c.height;
+    ctx.fillStyle = Math.random() > 0.5 ? "#b3a690" : "#f7f2ea";
+    ctx.fillRect(0, y, c.width, Math.random() * 2 + 0.5);
+  }
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = "#8e7c66";
+  for (let i = 0; i < 260; i++) ctx.fillRect(Math.random() * c.width, Math.random() * c.height, Math.random() * 6 + 1, 1.2);
+  ctx.globalAlpha = 1;
+});
+const travertineMap = tex(travertineCanvas, 1);
+
+const concreteCanvas = tint(n3, "#57524c", "#8a847b", 1.6, (ctx, c) => {
+  ctx.globalAlpha = 0.25;
+  for (let i = 0; i < 4000; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? "#3b3732" : "#a39c92";
+    ctx.fillRect(Math.random() * c.width, Math.random() * c.height, 1.4, 1.4);
+  }
+  ctx.globalAlpha = 1;
+});
+const floorMap = tex(concreteCanvas, 4);
+const floorRough = tex(tint(n1, "#555555", "#9a9a9a", 1.6), 4, false);
+
+const asphaltMap = tex(tint(n3, "#0b0c0f", "#24262b", 1.8, (ctx, c) => {
+  ctx.globalAlpha = 0.5;
+  for (let i = 0; i < 9000; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? "#050506" : "#3a3c42";
+    ctx.fillRect(Math.random() * c.width, Math.random() * c.height, 1.2, 1.2);
+  }
+  ctx.globalAlpha = 1;
+}), 6);
+// Puddles: low-roughness blobs, so the wet street reflects the shop light
+const asphaltRough = tex(tint(fractalNoise(512, { seed: 21, octaves: 4 }), "#ffffff", "#000000", 4.5), 3, false);
+
+progress(0.3);
+
+/* ======================================================================
+   Materials
+   ====================================================================== */
+
+const M = {
+  plaster: new THREE.MeshStandardMaterial({ map: plasterMap, roughnessMap: plasterRough, roughness: 0.95, color: "#ffffff" }),
+  travertine: new THREE.MeshStandardMaterial({ map: travertineMap, roughness: 0.55, color: "#ffffff" }),
+  floor: new THREE.MeshStandardMaterial({ map: floorMap, roughnessMap: floorRough, roughness: 0.55, metalness: 0.0, color: "#c9c2b8" }),
+  ceiling: new THREE.MeshStandardMaterial({ color: "#1c1916", roughness: 0.9 }),
+  facade: new THREE.MeshStandardMaterial({ map: tex(tint(n3, "#111216", "#24262c", 1.4), 3), roughness: 0.85 }),
+  asphalt: new THREE.MeshStandardMaterial({ map: asphaltMap, roughnessMap: asphaltRough, roughness: 1, metalness: 0.15 }),
+  bronze: new THREE.MeshStandardMaterial({ color: "#8a6a4a", metalness: 1, roughness: 0.32 }),
+  chrome: new THREE.MeshPhysicalMaterial({ color: "#e6e8ee", metalness: 1, roughness: 0.1, clearcoat: 1 }),
+  lightWarm: new THREE.MeshBasicMaterial({ color: new THREE.Color(4.2, 3.5, 2.7) }),
+  lightCool: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 3.0, 3.8) }),
+};
+
+/* ======================================================================
+   Product photos (cut-outs on transparent backgrounds)
+   ====================================================================== */
+
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+const loader = new THREE.TextureLoader();
+let photosDone = 0;
+const PHOTOS = await Promise.all(PRODUCTS.map((p) => new Promise((resolve) => {
+  const done = (t) => {
+    photosDone++;
+    progress(0.3 + 0.3 * (photosDone / Math.max(1, PRODUCTS.length)));
+    resolve(t);
+  };
+  loader.load(p.image, (t) => {
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = maxAniso;
+    done(t);
+  }, undefined, () => done(null));
+})));
+
+/* ======================================================================
+   Layout: one shelf wall, a bay per section, filled column by column
+   ====================================================================== */
+
+const ROOM = { xMin: -6.4, xMax: 6.4, zBack: -3.4, zFront: 6, h: 4.3 };
+const FACADE_Z = ROOM.zFront;
+const COL = 0.64;              // column spacing
+const SEC_GAP = 0.62;          // gap between section bays
+const ROWS = [2.05, 1.45, 0.85]; // shelf-top heights, top row first
+const SHELF_D = 0.34;
+const SHELF_T = 0.05;
+const CAB_D = 0.42;            // base cabinet depth (the bottom row stands on it)
+const PROD_Z = ROOM.zBack + 0.2;
+const PULL = 0.32;             // how far the selected product slides out
+const MAX_W = 0.5, MAX_H = 0.36;
+const LIFT_SCALE = 1.18;
+const BAY_Y0 = 0.85, BAY_Y1 = 2.66;
+
+const SECTIONS = (CATALOG.sections ?? []).map((s) => ({ ...s, items: [] }));
+PRODUCTS.forEach((p, i) => {
+  let sec = SECTIONS.find((s) => s.id === p.section);
+  if (!sec) { sec = { id: p.section, title: p.section, items: [] }; SECTIONS.push(sec); }
+  sec.items.push(i);
+});
+const used = SECTIONS.filter((s) => s.items.length);
+used.forEach((s) => { s.cols = Math.ceil(s.items.length / ROWS.length); });
+const wallW = used.reduce((w, s) => w + s.cols * COL, 0) + SEC_GAP * (used.length - 1);
+let cursorX = -wallW / 2;
+const SLOTS = [];
+used.forEach((s) => {
+  s.x0 = cursorX;
+  s.x1 = cursorX + s.cols * COL;
+  s.cx = (s.x0 + s.x1) / 2;
+  s.items.forEach((idx, k) => {
+    const col = Math.floor(k / ROWS.length), row = k % ROWS.length;
+    SLOTS[idx] = { x: s.x0 + COL * (col + 0.5), y: ROWS[row], z: PROD_Z, row, section: s };
+  });
+  cursorX = s.x1 + SEC_GAP;
+});
+
+/* ======================================================================
+   Interior
+   ====================================================================== */
+
+const interior = new THREE.Group();
+scene.add(interior);
+
+function plane(w, h, mat, pos, rot = [0, 0, 0]) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  m.position.set(...pos);
+  m.rotation.set(...rot);
+  m.receiveShadow = true;
+  interior.add(m);
+  return m;
+}
+const roomW = ROOM.xMax - ROOM.xMin;
+const roomD = ROOM.zFront - ROOM.zBack;
+plane(roomW, roomD, M.floor, [0, 0, (ROOM.zFront + ROOM.zBack) / 2], [-Math.PI / 2, 0, 0]);
+plane(roomW, roomD, M.ceiling, [0, ROOM.h, (ROOM.zFront + ROOM.zBack) / 2], [Math.PI / 2, 0, 0]);
+plane(roomW, ROOM.h, M.plaster, [0, ROOM.h / 2, ROOM.zBack]);
+plane(roomD, ROOM.h, M.plaster, [ROOM.xMin, ROOM.h / 2, (ROOM.zFront + ROOM.zBack) / 2], [0, Math.PI / 2, 0]);
+plane(roomD, ROOM.h, M.plaster, [ROOM.xMax, ROOM.h / 2, (ROOM.zFront + ROOM.zBack) / 2], [0, -Math.PI / 2, 0]);
+
+// Ceiling light slots
+[-2.6, 0, 2.6].forEach((x) => {
+  const slot = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, roomD - 1.6), M.lightWarm);
+  slot.position.set(x, ROOM.h - 0.01, (ROOM.zFront + ROOM.zBack) / 2 + 0.4);
+  interior.add(slot);
+});
+
+function textCanvas(lines, w = 1024, h = 256) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  ctx.textBaseline = "middle";
+  lines.forEach(({ text, font, y, x, align = "center", color = "#fff", spacing = "0px", alpha = 1 }) => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.font = font;
+    ctx.textAlign = align;
+    if ("letterSpacing" in ctx) ctx.letterSpacing = spacing;
+    const px = x ?? (align === "center" ? w / 2 + parseFloat(spacing) / 2 : 0);
+    ctx.fillText(text, px, y);
+  });
+  return c;
+}
+const clampTex = (t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; };
+
+// Brand mark high on the back wall
+const wallMarkTex = tex(textCanvas([{ text: "AIHAA", font: "600 120px Unbounded, sans-serif", y: 128, color: "#5b4a3a", spacing: "60px" }]));
+const wallMark = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshStandardMaterial({ map: wallMarkTex, transparent: true, roughness: 0.6, metalness: 0.4 }));
+wallMark.position.set(0, 3.75, ROOM.zBack + 0.02);
+interior.add(wallMark);
+
+/* ---------------- Section bays ---------------- */
+
+// Back panel of a bay: warm light washing down from under each shelf
+function bayGlowTexture() {
+  const W = 256, H = 1024;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#1d1610";
+  ctx.fillRect(0, 0, W, H);
+  const toY = (y) => ((BAY_Y1 - y) / (BAY_Y1 - BAY_Y0)) * H;
+  const sources = [BAY_Y1, ...ROWS.slice(0, -1).map((y) => y - SHELF_T)];
+  sources.forEach((y) => {
+    const y0 = toY(y);
+    const g = ctx.createLinearGradient(0, y0, 0, y0 + H * 0.3);
+    g.addColorStop(0, "#fff1dc");
+    g.addColorStop(0.18, "#b08a63");
+    g.addColorStop(1, "rgba(29,22,16,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y0, W, H * 0.3);
+  });
+  // soften the sides
+  const side = ctx.createLinearGradient(0, 0, W, 0);
+  side.addColorStop(0, "rgba(10,8,6,0.75)");
+  side.addColorStop(0.12, "rgba(10,8,6,0)");
+  side.addColorStop(0.88, "rgba(10,8,6,0)");
+  side.addColorStop(1, "rgba(10,8,6,0.75)");
+  ctx.fillStyle = side;
+  ctx.fillRect(0, 0, W, H);
+  return clampTex(tex(c, 1));
+}
+const bayGlow = bayGlowTexture();
+
+const shelfMat = M.travertine;
+const ledMat = M.lightWarm;
+used.forEach((s) => {
+  const w = s.x1 - s.x0 + 0.18;
+  // recessed back panel
+  const back = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, BAY_Y1 - BAY_Y0),
+    new THREE.MeshStandardMaterial({ color: "#3b2f25", emissive: "#ffffff", emissiveMap: bayGlow, emissiveIntensity: 0.75, roughness: 0.85 })
+  );
+  back.position.set(s.cx, (BAY_Y0 + BAY_Y1) / 2, ROOM.zBack + 0.012);
+  back.receiveShadow = true;
+  interior.add(back);
+
+  // bronze frame
+  const fT = 0.035;
+  [[s.cx, BAY_Y1 + fT / 2, w + fT * 2, fT], [s.x0 - 0.09 - fT / 2, (BAY_Y0 + BAY_Y1) / 2, fT, BAY_Y1 - BAY_Y0], [s.x1 + 0.09 + fT / 2, (BAY_Y0 + BAY_Y1) / 2, fT, BAY_Y1 - BAY_Y0]].forEach(([x, y, fw, fh]) => {
+    const f = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, SHELF_D + 0.04), M.bronze);
+    f.position.set(x, y, ROOM.zBack + (SHELF_D + 0.04) / 2);
+    f.castShadow = f.receiveShadow = true;
+    interior.add(f);
+  });
+
+  // upper shelves + LED strip under each (and one under the top of the bay)
+  ROWS.slice(0, -1).forEach((y) => {
+    const shelf = new THREE.Mesh(new RoundedBoxGeometry(w, SHELF_T, SHELF_D, 2, 0.008), shelfMat);
+    shelf.position.set(s.cx, y - SHELF_T / 2, ROOM.zBack + SHELF_D / 2);
+    shelf.castShadow = shelf.receiveShadow = true;
+    interior.add(shelf);
+  });
+  [BAY_Y1 - 0.01, ...ROWS.slice(0, -1).map((y) => y - SHELF_T - 0.006)].forEach((y) => {
+    const led = new THREE.Mesh(new THREE.BoxGeometry(w - 0.06, 0.008, 0.012), ledMat);
+    led.position.set(s.cx, y, ROOM.zBack + SHELF_D - 0.05);
+    interior.add(led);
+  });
+
+  // base cabinet: the bottom row stands on it
+  const cabH = ROWS[ROWS.length - 1];
+  const cab = new THREE.Mesh(new RoundedBoxGeometry(w + 0.07, cabH - 0.06, CAB_D, 3, 0.01), shelfMat);
+  cab.position.set(s.cx, 0.06 + (cabH - 0.06) / 2, ROOM.zBack + CAB_D / 2);
+  cab.castShadow = cab.receiveShadow = true;
+  interior.add(cab);
+  const kick = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, 0.01, 0.012), ledMat);
+  kick.position.set(s.cx, 0.04, ROOM.zBack + CAB_D - 0.04);
+  interior.add(kick);
+
+  // header lightbox
+  const brands = [...new Set(s.items.map((i) => PRODUCTS[i].brand))];
+  const headTex = clampTex(tex(textCanvas([
+    { text: s.title.toUpperCase(), font: "600 70px Unbounded, sans-serif", y: 92, spacing: "14px" },
+    { text: `${String(s.items.length).padStart(2, "0")} FRAGRANCES — ${brands.slice(0, 4).join(" · ").toUpperCase()}${brands.length > 4 ? " …" : ""}`, font: "400 30px 'JetBrains Mono', monospace", y: 190, spacing: "6px", alpha: 0.6 },
+  ], 2048, 256)));
+  const headW = Math.min(w, 2.5);
+  const head = new THREE.Mesh(new THREE.PlaneGeometry(headW, headW / 8), new THREE.MeshBasicMaterial({ map: headTex, transparent: true, color: new THREE.Color(0.95, 0.9, 0.84), depthWrite: false }));
+  head.position.set(s.cx, BAY_Y1 + 0.5, ROOM.zBack + 0.03);
+  interior.add(head);
+});
+
+/* ---------------- Products on the shelves ---------------- */
+
+function blobTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const ctx = c.getContext("2d");
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, "rgba(0,0,0,0.85)");
+  g.addColorStop(0.55, "rgba(0,0,0,0.35)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+const blobTex = blobTexture();
+
+function fitSize(p, maxW = MAX_W, maxH = MAX_H) {
+  const a = p.aspect || 0.6;
+  let h = maxH, w = h * a;
+  if (w > maxW) { w = maxW; h = w / a; }
+  return { w, h };
+}
+
+function priceText(p) {
+  return `$${Number(p.price).toFixed(2).replace(/\.00$/, "")}`;
+}
+
+// Slim smoked-glass tag on the shelf edge, sized to its text
+const TAG_H = 0.05;
+function plaqueTexture(p) {
+  const H = 88, PAD = 30, GAP = 18, MAX_W = Math.round((0.54 / TAG_H) * H);
+  const c = document.createElement("canvas");
+  const ctx = c.getContext("2d");
+  const brand = p.brand.toUpperCase(), price = priceText(p);
+  let k = 1, wB, wN, wP;
+  const fonts = () => ({
+    b: `600 ${Math.round(29 * k)}px 'JetBrains Mono', monospace`,
+    n: `600 ${Math.round(36 * k)}px Manrope, sans-serif`,
+    p: `500 ${Math.round(28 * k)}px 'JetBrains Mono', monospace`,
+  });
+  const measure = () => {
+    const f = fonts();
+    ctx.font = f.b; wB = ctx.measureText(brand).width;
+    ctx.font = f.n; wN = ctx.measureText(p.name).width;
+    ctx.font = f.p; wP = ctx.measureText(price).width;
+    return PAD * 2 + wB + wN + wP + GAP * 2;
+  };
+  while (measure() > MAX_W && k > 0.6) k -= 0.04;
+  const W = Math.min(MAX_W, Math.ceil(measure()));
+  c.width = W; c.height = H;
+  ctx.fillStyle = "rgba(24, 18, 13, 0.62)";
+  ctx.strokeStyle = "rgba(255, 236, 214, 0.22)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(2, 2, W - 4, H - 4, (H - 4) / 2);
+  ctx.fill();
+  ctx.stroke();
+  const f = fonts(), y = H / 2 + 2;
+  ctx.textBaseline = "middle";
+  let x = PAD;
+  ctx.font = f.b; ctx.fillStyle = "#e9d9c4"; ctx.fillText(brand, x, y); x += wB + GAP;
+  ctx.font = f.n; ctx.fillStyle = "#fbf6ef"; ctx.fillText(p.name, x, y, W - x - wP - GAP - PAD); 
+  ctx.font = f.p; ctx.fillStyle = "#f3cfa6"; ctx.textAlign = "right"; ctx.fillText(price, W - PAD, y);
+  const t = clampTex(new THREE.CanvasTexture(c));
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = maxAniso;
+  return { t, aspect: W / H };
+}
+
+// A cut-out stands on its base at the origin of its group
+function makeCutout(i, maxW, maxH) {
+  const p = PRODUCTS[i];
+  const { w, h } = fitSize(p, maxW, maxH);
+  const geo = new THREE.PlaneGeometry(w, h);
+  geo.translate(0, h / 2, 0);
+  const mat = new THREE.MeshBasicMaterial({ map: PHOTOS[i], transparent: true, alphaTest: 0.04, color: new THREE.Color(0.8, 0.8, 0.8) });
+  if (!PHOTOS[i]) mat.color.set(p.color || "#d9cbb8");
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  return { mesh, mat, w, h };
+}
+
+const products = new THREE.Group();
+interior.add(products);
+const displays = PRODUCTS.map((p, i) => {
+  const s = SLOTS[i];
+  const holder = new THREE.Group();
+  holder.position.set(s.x, s.y, s.z);
+  products.add(holder);
+  const { mesh, mat, w, h } = makeCutout(i);
+  mesh.userData.index = i;
+  holder.add(mesh);
+
+  const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.65 });
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.15, 0.12), blobMat);
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.set(s.x, s.y + 0.002, s.z + 0.01);
+  products.add(blob);
+
+  // brand + price plaque on the shelf edge
+  const frontZ = ROOM.zBack + (s.row === ROWS.length - 1 ? CAB_D : SHELF_D) + 0.002;
+  const tag = plaqueTexture(p);
+  const plaqueMat = new THREE.MeshBasicMaterial({ map: tag.t, transparent: true, depthWrite: false, opacity: 0.55, color: new THREE.Color(0.9, 0.9, 0.9) });
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(TAG_H * tag.aspect, TAG_H), plaqueMat);
+  plaque.position.set(s.x, s.y - SHELF_T / 2, frontZ + 0.004);
+  products.add(plaque);
+
+  return { holder, mesh, mat, blob, blobMat, plaque, plaqueMat, plaqueBase: plaque.position.clone(), plaqueOut: s.z + PULL + 0.05 - plaque.position.z, h, base: holder.position.clone(), lift: 0, phase: i * 1.7 };
+});
+
+/* ---------------- Centre island with three featured pieces ---------------- */
+
+const ISLAND = { x: 0, z: 1.55, w: 2.1, h: 0.82, d: 0.8 };
+const island = new THREE.Mesh(new RoundedBoxGeometry(ISLAND.w, ISLAND.h, ISLAND.d, 4, 0.02), M.travertine);
+island.position.set(ISLAND.x, ISLAND.h / 2, ISLAND.z);
+island.castShadow = island.receiveShadow = true;
+interior.add(island);
+const islandLed = new THREE.Mesh(new THREE.BoxGeometry(ISLAND.w - 0.2, 0.01, 0.012), M.lightWarm);
+islandLed.position.set(ISLAND.x, 0.05, ISLAND.z + ISLAND.d / 2 - 0.05);
+interior.add(islandLed);
+const byId = (frag) => Math.max(0, PRODUCTS.findIndex((p) => p.id.includes(frag)));
+const FEATURED = [byId("eros-flame"), byId("la-vie-est-belle"), byId("hawas-ice")].filter((v, k, a) => a.indexOf(v) === k);
+const featured = FEATURED.map((idx, k) => {
+  const { mesh, mat } = makeCutout(idx, 0.6, 0.44);
+  mat.color.setScalar(0.92);
+  mesh.position.set(ISLAND.x + (k - (FEATURED.length - 1) / 2) * 0.66, ISLAND.h, ISLAND.z + (k === 1 ? -0.08 : 0.06));
+  mesh.rotation.y = (k - 1) * -0.22;
+  interior.add(mesh);
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.14), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.6 }));
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.set(mesh.position.x, ISLAND.h + 0.002, mesh.position.z + 0.01);
+  interior.add(blob);
+  return mesh;
+});
+
+/* ---------------- Lights ---------------- */
+
+interior.add(new THREE.HemisphereLight("#ffe8d2", "#2a2119", 0.5));
+const fill = new THREE.PointLight("#ffd9b0", 7, 14, 2);
+fill.position.set(0, 3.3, 1.2);
+interior.add(fill);
+const islandSpot = new THREE.SpotLight("#ffe3c4", 16, 6, 0.5, 0.8, 1.6);
+islandSpot.position.set(0, ROOM.h - 0.1, ISLAND.z + 0.4);
+islandSpot.target.position.set(0, ISLAND.h, ISLAND.z);
+interior.add(islandSpot, islandSpot.target);
+
+// One key light follows the selected product and casts its shadow on the bay
+const key = new THREE.SpotLight("#ffe6cc", 14, 5, 0.42, 0.7, 1.5);
+key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024);
+key.shadow.bias = -0.0006;
+key.shadow.radius = 5;
+key.shadow.camera.near = 0.3;
+key.shadow.camera.far = 5;
+interior.add(key, key.target);
+const keyPos = new THREE.Vector3(), keyTarget = new THREE.Vector3();
+
+progress(0.64);
+
+/* ======================================================================
+   Exterior: facade, door, sign, wet street, rain
+   ====================================================================== */
+
+const exterior = new THREE.Group();
+scene.add(exterior);
+
+const DOOR_W = 2.4, DOOR_H = 3.0;
+const WIN = { x0: 2.1, x1: 4.9, y0: 0.55, y1: 2.95 };
+const facadeShape = new THREE.Shape();
+facadeShape.moveTo(-12, -0.5);
+facadeShape.lineTo(12, -0.5);
+facadeShape.lineTo(12, 9);
+facadeShape.lineTo(-12, 9);
+facadeShape.closePath();
+const doorHole = new THREE.Path();
+doorHole.moveTo(-DOOR_W / 2, 0);
+doorHole.lineTo(DOOR_W / 2, 0);
+doorHole.lineTo(DOOR_W / 2, DOOR_H);
+doorHole.lineTo(-DOOR_W / 2, DOOR_H);
+doorHole.closePath();
+const winHole = new THREE.Path();
+winHole.moveTo(WIN.x0, WIN.y0);
+winHole.lineTo(WIN.x1, WIN.y0);
+winHole.lineTo(WIN.x1, WIN.y1);
+winHole.lineTo(WIN.x0, WIN.y1);
+winHole.closePath();
+facadeShape.holes.push(doorHole, winHole);
+const FACADE_DEPTH = 0.45;
+const facade = new THREE.Mesh(new THREE.ExtrudeGeometry(facadeShape, { depth: FACADE_DEPTH, bevelEnabled: false }), M.facade);
+facade.position.z = FACADE_Z;
+facade.receiveShadow = true;
+exterior.add(facade);
+
+// Door frame light (thin warm line around the opening)
+const frameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.6, 2.0) });
+[[0, DOOR_H + 0.03, DOOR_W + 0.1, 0.03], [-DOOR_W / 2 - 0.035, DOOR_H / 2, 0.03, DOOR_H], [DOOR_W / 2 + 0.035, DOOR_H / 2, 0.03, DOOR_H]].forEach(([x, y, w, h]) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.02), frameMat);
+  m.position.set(x, y, FACADE_Z + FACADE_DEPTH + 0.01);
+  exterior.add(m);
+});
+
+// Sliding glass doors
+const doorGlass = new THREE.MeshPhysicalMaterial({
+  color: "#f3e7d8", roughness: 0.22, transmission: 1, thickness: 0.04, ior: 1.5, metalness: 0, envMapIntensity: 1,
+});
+const doors = [-1, 1].map((side) => {
+  const g = new THREE.Group();
+  const pane = new THREE.Mesh(new THREE.BoxGeometry(DOOR_W / 2 - 0.02, DOOR_H - 0.02, 0.03), doorGlass);
+  pane.position.y = DOOR_H / 2;
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.1, 16), M.chrome);
+  handle.position.set(-side * (DOOR_W / 4 - 0.12), 1.15, 0.05);
+  const etch = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.9, 0.22),
+    new THREE.MeshBasicMaterial({ map: tex(textCanvas([{ text: "AIHAA", font: "600 120px Unbounded, sans-serif", y: 128, spacing: "50px" }])), transparent: true, opacity: 0.55 })
+  );
+  etch.position.set(0, 1.65, 0.017);
+  etch.visible = side === -1;
+  if (side === -1) etch.position.x = DOOR_W / 4 - 0.02;
+  g.add(pane, handle, etch);
+  g.position.set(side * DOOR_W / 4, 0, FACADE_Z + FACADE_DEPTH * 0.5);
+  g.userData.closedX = side * DOOR_W / 4;
+  g.userData.side = side;
+  exterior.add(g);
+  return g;
+});
+
+// Shop window glass
+const windowPane = new THREE.Mesh(
+  new THREE.PlaneGeometry(WIN.x1 - WIN.x0, WIN.y1 - WIN.y0),
+  new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.05, metalness: 0, transparent: true, opacity: 0.12, depthWrite: false, envMapIntensity: 1.2 })
+);
+windowPane.position.set((WIN.x0 + WIN.x1) / 2, (WIN.y0 + WIN.y1) / 2, FACADE_Z + FACADE_DEPTH * 0.5);
+exterior.add(windowPane);
+// Window display: one real bottle on a plinth, seen from the street
+const winX = (WIN.x0 + WIN.x1) / 2;
+const winPlinth = new THREE.Mesh(new RoundedBoxGeometry(0.75, 1.0, 0.5, 4, 0.02), M.travertine);
+winPlinth.position.set(winX, 0.5, FACADE_Z - 0.5);
+winPlinth.castShadow = winPlinth.receiveShadow = true;
+exterior.add(winPlinth);
+const WIN_PICK = byId("la-vie-est-belle-eau-de-parfum");
+const winItem = makeCutout(WIN_PICK, 0.78, 0.78);
+winItem.mat.color.setScalar(0.95);
+winItem.mesh.position.set(winX, 1.0, FACADE_Z - 0.5);
+exterior.add(winItem.mesh);
+const winBlob = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.16), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.6 }));
+winBlob.rotation.x = -Math.PI / 2;
+winBlob.position.set(winX, 1.003, FACADE_Z - 0.49);
+exterior.add(winBlob);
+const winSpot = new THREE.SpotLight("#ffe0bd", 22, 5, 0.5, 0.8, 1.6);
+winSpot.position.set(winX, 3.2, FACADE_Z - 0.2);
+winSpot.target = winPlinth;
+exterior.add(winSpot);
+
+// Illuminated sign
+const signTex = tex(textCanvas([
+  { text: "AIHAA", font: "600 150px Unbounded, sans-serif", y: 112, spacing: "70px" },
+  { text: "FRAGRANCES", font: "400 30px 'JetBrains Mono', monospace", y: 218, spacing: "22px", alpha: 0.7 },
+], 1400, 260));
+const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.67), new THREE.MeshBasicMaterial({ map: signTex, transparent: true, color: new THREE.Color(2.4, 2.3, 2.2) }));
+sign.position.set(0, 3.95, FACADE_Z + FACADE_DEPTH + 0.02);
+exterior.add(sign);
+
+// Poster lightbox, left of the door, made from real product photos
+function posterCanvas() {
+  const c = document.createElement("canvas");
+  c.width = 600; c.height = 900;
+  const ctx = c.getContext("2d");
+  const g = ctx.createLinearGradient(0, 0, 0, 900);
+  g.addColorStop(0, "#1a1714");
+  g.addColorStop(1, "#07070a");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 600, 900);
+  const picks = [byId("hawas-ice"), byId("la-vie-est-belle-intensement"), byId("stronger-with-you")];
+  const spots = [[150, 520, 300], [300, 470, 360], [450, 520, 300]];
+  picks.forEach((idx, k) => {
+    const [cx, by, mh] = spots[k];
+    const rg = ctx.createRadialGradient(cx, by - mh * 0.45, 4, cx, by - mh * 0.45, 170);
+    rg.addColorStop(0, PRODUCTS[idx]?.color ?? "#c9b49a");
+    rg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 120, 600, 560);
+  });
+  ctx.globalAlpha = 1;
+  [0, 2, 1].forEach((k) => {
+    const img = PHOTOS[picks[k]]?.image;
+    if (!img) return;
+    const [cx, by, mh] = spots[k];
+    const s = Math.min(mh / img.height, 190 / img.width);
+    const w = img.width * s, h = img.height * s;
+    ctx.drawImage(img, cx - w / 2, by - h, w, h);
+  });
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "left";
+  ctx.font = "400 22px 'JetBrains Mono', monospace";
+  ctx.fillText("AIHAA — FRAGRANCES", 48, 80);
+  ctx.font = "600 78px Unbounded, sans-serif";
+  ctx.fillText("STEP", 40, 690);
+  ctx.fillText("INSIDE", 40, 775);
+  ctx.globalAlpha = 0.6;
+  ctx.font = "400 18px 'JetBrains Mono', monospace";
+  ctx.fillText(`${PRODUCTS.length} ON THE SHELF — DESIGNER · ARABIAN`, 48, 840);
+  return c;
+}
+const posterTex = clampTex(tex(posterCanvas()));
+const poster = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.25), new THREE.MeshBasicMaterial({ map: posterTex, color: new THREE.Color(1.2, 1.2, 1.2) }));
+poster.position.set(-3.7, 1.75, FACADE_Z + FACADE_DEPTH + 0.03);
+exterior.add(poster);
+const posterFrame = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.35, 0.06), M.bronze);
+posterFrame.position.set(-3.7, 1.75, FACADE_Z + FACADE_DEPTH);
+exterior.add(posterFrame);
+
+// Street
+const street = new THREE.Mesh(new THREE.PlaneGeometry(40, 30), M.asphalt);
+street.rotation.x = -Math.PI / 2;
+street.position.set(0, -0.001, FACADE_Z + 15);
+street.receiveShadow = true;
+exterior.add(street);
+const curb = new THREE.Mesh(new THREE.BoxGeometry(40, 0.12, 0.3), M.facade);
+curb.position.set(0, 0.06, FACADE_Z + 4.2);
+exterior.add(curb);
+
+// Street lighting: cool moonlight + warm spill from the door
+const moon = new THREE.DirectionalLight("#7f95c9", 0.5);
+moon.position.set(-6, 10, 18);
+exterior.add(moon);
+const lamp = new THREE.PointLight("#a9bdff", 22, 22, 1.7);
+lamp.position.set(-7, 5.5, FACADE_Z + 5);
+exterior.add(lamp);
+const spill = new THREE.PointLight("#ffcf9a", 7, 9, 1.8);
+spill.position.set(0, 3.4, FACADE_Z + 2.6);
+exterior.add(spill);
+const signGlow = new THREE.PointLight("#f2efe9", 5, 5, 2);
+signGlow.position.set(0, 4.1, FACADE_Z + 1);
+exterior.add(signGlow);
+
+// Rain
+const RAIN = 1400;
+const rainPos = new Float32Array(RAIN * 6);
+const rainSpeed = new Float32Array(RAIN);
+for (let i = 0; i < RAIN; i++) {
+  const x = (Math.random() - 0.5) * 20, y = Math.random() * 9, z = FACADE_Z + 0.8 + Math.random() * 16;
+  rainPos.set([x, y, z, x + 0.01, y - 0.22, z], i * 6);
+  rainSpeed[i] = 7 + Math.random() * 4;
+}
+const rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
+const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: "#9fb3d8", transparent: true, opacity: 0.28, depthWrite: false }));
+rain.frustumCulled = false;
+exterior.add(rain);
+
+progress(0.74);
+
+/* ======================================================================
+   Camera choreography
+   ====================================================================== */
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+// Street view: step back on portrait screens so the whole shopfront fits
+function outsideView() {
+  const back = THREE.MathUtils.clamp(1.45 / camera.aspect, 1, 2);
+  return { pos: V(0, 1.62 + (back - 1) * 0.5, FACADE_Z + 8.5 * back), target: V(0, 1.85 + (back - 1) * 0.6, FACADE_Z) };
+}
+
+// Where the selected product sits once it has slid out
+function liftedCenter(i, out = new THREE.Vector3()) {
+  const s = SLOTS[i] ?? SLOTS[0];
+  const d = displays[i] ?? displays[0];
+  return out.set(s.x, s.y + 0.03 + (d.h * LIFT_SCALE) / 2, s.z + PULL);
+}
+
+function stopView(i) {
+  const c = liftedCenter(i);
+  const a = camera.aspect;
+  const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  // show a good stretch of the wall; on narrow screens keep at least the product's column in view
+  const dist = THREE.MathUtils.clamp(0.72 / (2 * tanH * a), 2.0, 2.7);
+  const visH = 2 * dist * tanH;
+  // the shop UI sits low on the screen, so frame the product above centre
+  const off = visH * (a < 0.8 ? 0.13 : 0.05);
+  return { pos: V(c.x, c.y + 0.06, c.z + dist), target: V(c.x, c.y - off, c.z) };
+}
+
+const camPos = outsideView().pos;
+const camTarget = outsideView().target;
+const goalPos = camPos.clone();
+const goalTarget = camTarget.clone();
+let mode = "outside"; // outside | entering | inside | leaving
+let current = 0;
+let tween = null;
+let doorOpen = 0, doorGoal = 0;
+
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+function startTween(posPts, targetPts, duration, onDone) {
+  tween = {
+    pos: new THREE.CatmullRomCurve3(posPts, false, "centripetal"),
+    target: new THREE.CatmullRomCurve3(targetPts, false, "centripetal"),
+    t0: performance.now(), duration: reduceMotion ? 10 : duration, onDone,
+  };
+}
+
+addEventListener("aihaa:enter", () => {
+  if (mode !== "outside") return;
+  mode = "entering";
+  doorGoal = 1;
+  const end = stopView(current);
+  startTween(
+    [camPos.clone(), V(0, 1.62, FACADE_Z + 4.2), V(0, 1.6, FACADE_Z + 0.2), V(end.pos.x * 0.35, 1.7, 2.9), V(end.pos.x * 0.8, (1.7 + end.pos.y) / 2, 0.4), end.pos],
+    [camTarget.clone(), V(0, 1.7, FACADE_Z - 2), V(0, 1.45, 0), V(end.target.x * 0.5, 1.5, PROD_Z), V(end.target.x * 0.9, end.target.y, PROD_Z), end.target],
+    5200,
+    () => { mode = "inside"; emit("aihaa:inside"); }
+  );
+});
+
+addEventListener("aihaa:exit", () => {
+  if (mode !== "inside") return;
+  mode = "leaving";
+  startTween(
+    [camPos.clone(), V(camPos.x * 0.5, 1.75, 0.8), V(0, 1.7, 3.6), V(0, 1.62, FACADE_Z + 0.4), V(0, 1.62, FACADE_Z + 5), outsideView().pos],
+    [camTarget.clone(), V(camTarget.x * 0.4, 1.5, FACADE_Z), V(0, 1.5, FACADE_Z + 6), V(0, 1.6, FACADE_Z + 9), V(0, 1.8, FACADE_Z + 2), outsideView().target],
+    4000,
+    () => { mode = "outside"; doorGoal = 0; emit("aihaa:outside"); }
+  );
+  setTimeout(() => { doorGoal = 0; }, 3000);
+});
+
+addEventListener("aihaa:select", (e) => {
+  const i = e.detail?.index;
+  if (typeof i !== "number" || i < 0 || i >= PRODUCTS.length) return;
+  current = i;
+});
+
+/* ---------------- Picking ---------------- */
+
+const raycaster = new THREE.Raycaster();
+const pickables = displays.map((d) => d.mesh);
+const ndc = new THREE.Vector2();
+function pickAt(x, y) {
+  ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hit = raycaster.intersectObjects(pickables, false)[0];
+  return hit ? hit.object.userData.index : -1;
+}
+let downAt = null;
+canvas.addEventListener("pointerdown", (e) => { downAt = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener("pointerup", (e) => {
+  if (!downAt || mode !== "inside") return;
+  const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
+  downAt = null;
+  if (moved > 6) return;
+  const i = pickAt(e.clientX, e.clientY);
+  if (i >= 0) emit("aihaa:pick", { index: i });
+});
+
+const mouse = new THREE.Vector2(), mouseL = new THREE.Vector2();
+let hoverQueued = null;
+addEventListener("pointermove", (e) => {
+  mouse.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
+  if (e.pointerType === "mouse") hoverQueued = { x: e.clientX, y: e.clientY };
+}, { passive: true });
+
+/* ---------------- Resize ---------------- */
+
+function resize() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight, false);
+  composer.setPixelRatio(pixelRatio);
+  composer.setSize(innerWidth, innerHeight);
+}
+addEventListener("resize", resize);
+resize();
+
+/* ======================================================================
+   Environment capture: reflections of the actual room
+   ====================================================================== */
+
+function captureEnvironment() {
+  const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+  const cube = new THREE.CubeCamera(0.05, 40, rt);
+  cube.position.set(0, 1.5, 0.2);
+  scene.add(cube);
+  const hidden = [products, exterior, ...featured];
+  hidden.forEach((o) => (o.visible = false));
+  const env = scene.environment;
+  scene.environment = null;
+  cube.update(renderer, scene);
+  hidden.forEach((o) => (o.visible = true));
+  scene.environment = pmrem.fromCubemap(rt.texture).texture;
+  scene.environmentIntensity = 0.9;
+  env?.dispose?.();
+  rt.dispose();
+  scene.remove(cube);
+}
+
+/* ======================================================================
+   Loop
+   ====================================================================== */
+
+let lastT = performance.now();
+let frames = 0, fpsT0 = performance.now(), downgraded = false;
+const focusPoint = new THREE.Vector3();
+let hovered = -1;
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  const t = now / 1000;
+
+  // Camera
+  if (tween) {
+    // rAF timestamps can trail performance.now(), so clamp both ends
+    const raw = THREE.MathUtils.clamp((now - tween.t0) / tween.duration, 0, 1);
+    const k = easeInOut(raw);
+    tween.pos.getPoint(k, camPos);
+    tween.target.getPoint(k, camTarget);
+    goalPos.copy(camPos);
+    goalTarget.copy(camTarget);
+    if (raw >= 1) { const done = tween.onDone; tween = null; done?.(); }
+  } else {
+    const view = mode === "inside" ? stopView(current) : outsideView();
+    goalPos.copy(view.pos);
+    goalTarget.copy(view.target);
+    const k = 1 - Math.exp(-dt * (reduceMotion ? 20 : 3.2));
+    camPos.lerp(goalPos, k);
+    camTarget.lerp(goalTarget, k);
+  }
+  mouseL.lerp(mouse, 1 - Math.exp(-dt * 3));
+  const sway = reduceMotion ? 0 : 1;
+  camera.position.copy(camPos).add(V(mouseL.x * 0.05 * sway, -mouseL.y * 0.03 * sway, 0));
+  camera.lookAt(camTarget.x + mouseL.x * 0.02 * sway, camTarget.y - mouseL.y * 0.015 * sway, camTarget.z);
+
+  // Hover cursor over products
+  if (hoverQueued && mode === "inside") {
+    hovered = pickAt(hoverQueued.x, hoverQueued.y);
+    canvas.style.cursor = hovered >= 0 ? "pointer" : "";
+    hoverQueued = null;
+  } else if (mode !== "inside" && hovered !== -1) {
+    hovered = -1;
+    canvas.style.cursor = "";
+  }
+
+  // Doors
+  doorOpen += (doorGoal - doorOpen) * (1 - Math.exp(-dt * 2.6));
+  doors.forEach((d) => { d.position.x = d.userData.closedX + d.userData.side * doorOpen * (DOOR_W / 2 + 0.05); });
+
+  // Shelf: the selected product slides out, grows and turns gently; the rest wait in the shade
+  const inside = mode === "inside" || mode === "entering";
+  displays.forEach((d, i) => {
+    const goal = inside && i === current ? 1 : 0;
+    d.lift += (goal - d.lift) * (1 - Math.exp(-dt * 3.4));
+    const l = d.lift;
+    const e = l * l * (3 - 2 * l);
+    d.holder.position.set(d.base.x, d.base.y + e * 0.03, d.base.z + e * PULL);
+    d.holder.scale.setScalar(1 + e * (LIFT_SCALE - 1));
+    d.holder.rotation.y = reduceMotion ? 0 : Math.sin(t * 0.8 + d.phase) * 0.16 * e;
+    const glow = (hovered === i ? 0.1 : 0) + 0.66 + e * 0.32;
+    d.mat.color.setScalar(glow);
+    d.blob.position.z = d.base.z + 0.01 + e * PULL;
+    d.blobMat.opacity = 0.65 - e * 0.35;
+    d.blob.scale.set(1 + e * 0.3, 1 + e * 0.6, 1);
+    // only the selected product's tag is at full strength, so the wall stays calm
+    d.plaqueMat.opacity = 0.6 + e * 0.4;
+    // the selected tag rides out with its bottle, into the sharp focal plane
+    d.plaque.position.set(d.plaqueBase.x, d.plaqueBase.y - e * 0.012, d.plaqueBase.z + e * d.plaqueOut);
+    d.plaque.scale.setScalar(1 + e * 0.15);
+  });
+  winItem.mesh.rotation.y = reduceMotion ? 0 : Math.sin(t * 0.5) * 0.22;
+
+  // Key light glides to the selection
+  liftedCenter(current, keyTarget);
+  keyPos.set(keyTarget.x + 0.35, keyTarget.y + 1.5, keyTarget.z + 1.1);
+  const kk = 1 - Math.exp(-dt * 4);
+  key.position.lerp(keyPos, kk);
+  key.target.position.lerp(keyTarget, kk);
+  key.intensity = inside ? 14 : 4;
+
+  // Rain falls only while we're outside-ish
+  const outsideness = THREE.MathUtils.clamp((camera.position.z - FACADE_Z + 1) / 3, 0, 1);
+  rain.visible = outsideness > 0.01;
+  if (rain.visible && !reduceMotion) {
+    const a = rain.geometry.attributes.position.array;
+    for (let i = 0; i < RAIN; i++) {
+      const o = i * 6;
+      const dy = rainSpeed[i] * dt;
+      a[o + 1] -= dy; a[o + 4] -= dy;
+      if (a[o + 4] < 0) { a[o + 1] += 9; a[o + 4] += 9; }
+    }
+    rain.geometry.attributes.position.needsUpdate = true;
+  }
+  scene.fog.density = 0.012 + outsideness * 0.03 * Math.min(1, camera.aspect);
+
+  // Depth of field: focus on the selected product inside, the door outside
+  if (mode === "outside" || mode === "leaving") focusPoint.set(0, 1.6, FACADE_Z + FACADE_DEPTH);
+  else liftedCenter(current, focusPoint);
+  const u = bokeh.uniforms;
+  u.focus.value += (camera.position.distanceTo(focusPoint) - u.focus.value) * (1 - Math.exp(-dt * 6));
+  const apGoal = mode === "inside" ? 0.011 : mode === "entering" ? 0.004 : 0.0025;
+  u.aperture.value += (apGoal - u.aperture.value) * (1 - Math.exp(-dt * 2));
+
+  composer.render(dt);
+
+  // Adaptive quality: drop resolution, then depth of field, if the GPU struggles
+  frames++;
+  if (now - fpsT0 > 2500) {
+    const fps = (frames * 1000) / (now - fpsT0);
+    frames = 0; fpsT0 = now;
+    if (fps < 32 && !downgraded) {
+      downgraded = true;
+      pixelRatio = 1;
+      resize();
+    } else if (fps < 26 && downgraded && bokeh.enabled) {
+      bokeh.enabled = false;
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ======================================================================
+   Boot
+   ====================================================================== */
+
+(async () => {
+  try { await document.fonts?.ready; } catch { /* ignore */ }
+  progress(0.8);
+  captureEnvironment();
+  try { await renderer.compileAsync(scene, camera); } catch { /* older drivers: compile lazily */ }
+  progress(0.95);
+  key.position.copy(liftedCenter(current)).add(V(0.35, 1.5, 1.1));
+  camera.position.copy(camPos);
+  camera.lookAt(camTarget);
+  composer.render(0);
+  requestAnimationFrame((t) => {
+    lastT = t;
+    emit("aihaa:ready");
+    requestAnimationFrame(frame);
+  });
+})();

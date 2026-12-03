@@ -1,0 +1,298 @@
+"""Build the boutique catalog from AIHAA's Shopify product feed.
+
+Reads data/shopify-products.json and data/raw-photos/, writes:
+  assets/products/<handle>.webp  product photo cut out of its white background
+  js/catalog.js                  window.AIHAA_CATALOG = {...}
+
+Re-run after refreshing the feed:
+  python tools/build_catalog.py
+"""
+import html
+import json
+import re
+from collections import deque
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+ROOT = Path(__file__).resolve().parent.parent
+FEED = ROOT / "data" / "shopify-products.json"
+RAW = ROOT / "data" / "raw-photos"
+OUT_IMG = ROOT / "assets" / "products"
+OUT_JS = ROOT / "js" / "catalog.js"
+STORE_URL = "https://f4ik05-g0.myshopify.com"
+
+# Shelf sections, in wall order. Brands inside a section keep this order too.
+SECTIONS = [
+    ("designer", "Designer houses", ["Lancôme", "Yves Saint Laurent", "Armani", "Ralph Lauren", "Versace", "Ariana Grande"]),
+    ("arabian", "Arabian perfumery", ["Rasasi", "Lattafa", "Armaf", "Maison Alhambra", "Al Wataniah", "Le Chameau", "Fragrance World", "Dumont", "VÛRV"]),
+    ("everyday", "Everyday favourites", ["Cuba Original", "New Brand", "NV", "L'Bel"]),
+]
+
+# Curated display data, matched on a distinctive part of the Shopify title.
+# (match, brand, name, gender, condition)  — size/type/price/notes come from the feed.
+CURATED = [
+    ("LBEL Bleu Night", "L'Bel", "Bleu Night", "him", None),
+    ("Versace Eros Flame", "Versace", "Eros Flame", "him", None),
+    ("Yara Air Freshener", "Lattafa", "Yara Air Freshener", None, None),
+    ("Fierce for Men", "Cuba Original", "Fierce", "him", "Unboxed"),
+    ("Kismet for Men", "Maison Alhambra", "Kismet", "him", "Damaged box"),
+    ("Ekhtiari", "Lattafa", "Ekhtiari", None, None),
+    ("Diannah Pour Femme", "VÛRV", "Diannah Pour Femme", "her", None),
+    ("MURJAN GHAWI", "Dumont", "Murjan Ghawi", None, None),
+    ("Magnum Gold", "Cuba Original", "Magnum Gold", "him", None),
+    ("Sheikh Al Shuyukh Supreme", "Lattafa", "Sheikh Al Shuyukh Supreme", None, None),
+    ("Club de Nuit Intense Man Body Spray", "Armaf", "Club de Nuit Intense Man", "him", None),
+    ("Qahir Eternal", "Al Wataniah", "Qahir Eternal", None, None),
+    ("Arabia Haya Crush", "Le Chameau", "Arabia Haya Crush", None, None),
+    ("Colosseum", "Fragrance World", "Colosseum", "unisex", None),
+    ("Authentic Bold", "Cuba Original", "Authentic Bold", "him", None),
+    ("MANGO ICE", "NV", "Mango Ice", "unisex", None),
+    ("Silence EDP", "New Brand", "Silence", "her", "Unnumbered"),
+    ("New Brand Sport", "New Brand", "Sport", "him", None),
+    ("World Champion Blue", "New Brand", "World Champion Blue", "him", None),
+    ("New Brand 2 Men", "New Brand", "2 Men", "him", "Unnumbered"),
+    ("NEW BRAND EXCEED", "New Brand", "Exceed", "him", None),
+    ("La Vie Est Belle Eau de Parfum 100 ml", "Lancôme", "La Vie Est Belle", "her", None),
+    ("Cloud Body Mist", "Ariana Grande", "Cloud Body Mist", "her", None),
+    ("TOFFEE COFFEE", "Armaf", "Odyssey Toffee Coffee", "unisex", None),
+    ("ODYSSEY LIMONI", "Armaf", "Odyssey Limoni", "him", None),
+    ("Miracle Eau de Parfum 100 ml", "Lancôme", "Miracle", "her", None),
+    ("Miracle Eau de Parfum 50 ml", "Lancôme", "Miracle", "her", None),
+    ("Polo Blue", "Ralph Lauren", "Polo Blue", "him", None),
+    ("L’Homme Eau de Toilette 200 ml", "Yves Saint Laurent", "L'Homme", "him", None),
+    ("La Nuit De L’Homme", "Yves Saint Laurent", "La Nuit de L'Homme", "him", None),
+    ("Stronger With You Intensely", "Armani", "Stronger With You Intensely", "him", None),
+    ("Intensément", "Lancôme", "La Vie Est Belle Intensément", "her", None),
+    ("Soleil Cristal", "Lancôme", "La Vie Est Belle Soleil Cristal", "her", None),
+    ("Idôle Aura Eau de Parfum 3.4", "Lancôme", "Idôle Aura", "her", None),
+    ("Idôle Aura Eau de Parfum 1.7", "Lancôme", "Idôle Aura", "her", None),
+    ("La Vie Est Belle Eau de Parfum 150", "Lancôme", "La Vie Est Belle", "her", None),
+    ("Mandarin Sky", "Armaf", "Odyssey Mandarin Sky", "him", "Limited edition"),
+    ("Hawas Eclat", "Rasasi", "Hawas Éclat", "her", None),
+    ("Hawas Diva", "Rasasi", "Hawas Diva", "her", None),
+    ("Hawas Kobra", "Rasasi", "Hawas Kobra", "him", None),
+    ("Hawas Malibu", "Rasasi", "Hawas Malibu", "him", None),
+    ("HAWAS ICE", "Rasasi", "Hawas Ice", "him", None),
+]
+
+TYPES = [
+    (r"air freshener", "Air freshener"),
+    (r"body mist", "Body mist"),
+    (r"body spray", "Body spray"),
+    (r"\bedp\b|eau de parfum", "Eau de parfum"),
+    (r"\bedt\b|eau de toilette", "Eau de toilette"),
+    (r"\bparfum\b", "Parfum"),
+]
+
+
+def plain(h):
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", h or ""))).strip()
+
+
+def size_of(title):
+    ml = re.search(r"(\d+(?:[.,]\d+)?)\s*ml\b", title, re.I)
+    oz = re.search(r"(\d+(?:[.,]\d+)?)\s*(?:fl\.?\s*)?oz\b", title, re.I)
+    if ml:
+        return f"{ml.group(1)} ml"
+    if oz:
+        return f"{oz.group(1)} oz"
+    m = re.search(r"\b(3\.[34])\b", title)  # "MURJAN GHAWI 3.4 EDP"
+    return f"{m.group(1)} oz" if m else ""
+
+
+def type_of(title):
+    for pat, label in TYPES:
+        if re.search(pat, title, re.I):
+            return label
+    return ""
+
+
+def tidy_notes(s):
+    import unicodedata
+    s = "".join(ch for ch in (s or "") if unicodedata.category(ch) not in ("So", "Sk", "Cs", "Co"))
+    # Descriptions often run straight from the base notes into marketing copy: cut there.
+    s = re.split(r"(?<=[a-z])\s+(?:A|An|Wear|Powerful|Bright|Elegant|Fresh|Warm|Perfect|Ideal)\b", s, maxsplit=1)[0]
+    s = re.sub(r"\s+", " ", s).strip(" .;:-–•,")
+    s = re.sub(r"\s+and\s+", ", ", s)
+    s = re.sub(r"\s*,\s*", ", ", s)
+    s = re.sub(r"(?:,\s*)+,", ",", s).strip(" ,")
+    return s[:90].rsplit(",", 1)[0] if len(s) > 90 else s
+
+
+def notes_of(d):
+    stop_heart = r"(?=[\s;.\-•]*(?:-\s*)?(?:middle|heart)\b)"
+    stop_base = r"(?=[\s;.\-•]*(?:-\s*)?base\b)"
+    top = re.search(r"\btop(?:\s+notes?)?(?:\s+(?:are|is))?\s*[:\-–]?\s*(.+?)" + stop_heart, d, re.I)
+    heart = re.search(r"\b(?:middle|heart)(?:\s+notes?)?(?:\s*\([^)]*\))?(?:\s+(?:are|is))?\s*[:\-–]?\s*(.+?)" + stop_base, d, re.I)
+    base = re.search(r"\bbase(?:\s+notes?)?(?:\s+(?:are|is))?\s*[:\-–]?\s*(.+?)(?:\.\s|\.$|•|$)", d, re.I)
+    if not (top and heart and base):
+        return None
+    out = {"top": tidy_notes(top.group(1)), "heart": tidy_notes(heart.group(1)), "base": tidy_notes(base.group(1))}
+    # Reject captures that are clearly prose rather than a list of notes
+    prose = re.compile(r"^(?:that|creating|which|with|and|it)\b|\b(?:the|adds|reveals|works|occasions)\b", re.I)
+    if any(not v or len(v) > 94 or prose.search(v) for v in out.values()):
+        return None
+    return out
+
+
+def blurb_of(d, title, notes):
+    # Drop a leading repeat of the title, then keep the first sentence or two.
+    words = title.split()
+    for n in range(len(words), 3, -1):
+        head = " ".join(words[:n])
+        if d.lower().startswith(head.lower()):
+            d = d[len(head):].strip(" –-")
+            break
+    if notes and re.match(r"(?i)\s*(top|scent profile|•|-)", d):
+        return ""
+    d = re.sub(r"^(?:Product Description|Scent profile)\s*", "", d, flags=re.I)
+    d = re.sub(r"\s+([,.!?])", r"\1", d)
+    sentences = re.split(r"(?<=[.!?])\s+", d)
+    out = ""
+    for s in sentences:
+        if re.search(r"(?i)\b(top|middle|heart|base) notes?\b", s):
+            break
+        if len(out) + len(s) > 230:
+            break
+        out = f"{out} {s}".strip()
+    return out
+
+
+def cutout(src: Path, dst: Path):
+    """Remove the white studio background (connected to the border), feather the edge, crop."""
+    im = Image.open(src).convert("RGB")
+    im.thumbnail((900, 900))
+    w, h = im.size
+    px = im.load()
+
+    def is_bg(x, y):
+        r, g, b = px[x, y]
+        return min(r, g, b) > 236 and max(r, g, b) - min(r, g, b) < 14
+
+    mask = bytearray(w * h)  # 1 = background
+    q = deque()
+    for x in range(w):
+        for y in (0, h - 1):
+            if is_bg(x, y) and not mask[y * w + x]:
+                mask[y * w + x] = 1
+                q.append((x, y))
+    for y in range(h):
+        for x in (0, w - 1):
+            if is_bg(x, y) and not mask[y * w + x]:
+                mask[y * w + x] = 1
+                q.append((x, y))
+    while q:
+        x, y = q.popleft()
+        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= nx < w and 0 <= ny < h and not mask[ny * w + nx] and is_bg(nx, ny):
+                mask[ny * w + nx] = 1
+                q.append((nx, ny))
+    fg = np.frombuffer(bytes(mask), dtype=np.uint8).reshape(h, w) == 0
+    # Fill holes inside the silhouette (pale glass the flood fill leaked into):
+    # the orthogonal hull, rows AND columns, so the gap between a bottle and its box stays open.
+    rows = np.zeros_like(fg)
+    for y in np.nonzero(fg.any(1))[0]:
+        xs = np.nonzero(fg[y])[0]
+        rows[y, xs[0]:xs[-1] + 1] = True
+    cols = np.zeros_like(fg)
+    for x in np.nonzero(fg.any(0))[0]:
+        ys = np.nonzero(fg[:, x])[0]
+        cols[ys[0]:ys[-1] + 1, x] = True
+    hull = rows & cols
+    if (hull & ~fg).sum() < 0.12 * fg.sum():
+        fg = hull
+    alpha = Image.fromarray((fg * 255).astype(np.uint8), "L")
+    alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.1))
+    rgba = im.copy()
+    rgba.putalpha(alpha)
+    bbox = alpha.point(lambda v: 255 if v > 24 else 0).getbbox() or (0, 0, w, h)
+    pad = 6
+    bbox = (max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(w, bbox[2] + pad), min(h, bbox[3] + pad))
+    rgba = rgba.crop(bbox)
+    rgba.save(dst, "WEBP", quality=86, method=6)
+
+    # Accent colour: average of saturated product pixels
+    small = rgba.copy()
+    small.thumbnail((80, 80))
+    acc, n = [0, 0, 0], 0
+    for r, g, b, a in (small.get_flattened_data() if hasattr(small, 'get_flattened_data') else small.getdata()):
+        if a < 200:
+            continue
+        mx, mn = max(r, g, b), min(r, g, b)
+        if mx - mn < 40 or mx < 60:
+            continue
+        acc[0] += r; acc[1] += g; acc[2] += b; n += 1
+    if n < 12:
+        color = "#d9cbb8"
+    else:
+        r, g, b = (c / n for c in acc)
+        # lift toward a pleasant, bright UI accent
+        m = max(r, g, b) or 1
+        k = 235 / m
+        color = "#%02x%02x%02x" % tuple(int(min(255, c * k)) for c in (r, g, b))
+    return rgba.size, color
+
+
+def main():
+    feed = json.loads(FEED.read_text(encoding="utf-8"))["products"]
+    OUT_IMG.mkdir(parents=True, exist_ok=True)
+    items, skipped = [], []
+    for p in feed:
+        title = p["title"]
+        cur = next((c for c in CURATED if c[0].lower() in title.lower()), None)
+        if not cur or not p["images"]:
+            continue
+        match, brand, name, gender, condition = cur
+        v = p["variants"][0]
+        price = float(v["price"])
+        if price <= 0:
+            skipped.append(f"{title} (price $0)")
+            continue
+        d = plain(p["body_html"])
+        notes = notes_of(d)
+        raw = RAW / f"{p['handle']}.img"
+        (iw, ih), color = cutout(raw, OUT_IMG / f"{p['handle']}.webp")
+        section = next(s[0] for s in SECTIONS if brand in s[2])
+        items.append({
+            "id": p["handle"],
+            "variantId": v["id"],
+            "brand": brand,
+            "name": name,
+            "size": size_of(title),
+            "type": type_of(title),
+            "gender": gender,
+            "condition": condition,
+            "price": price,
+            "compareAt": float(v["compare_at_price"]) if v.get("compare_at_price") else None,
+            "notes": notes,
+            "blurb": blurb_of(d, title, notes),
+            "image": f"assets/products/{p['handle']}.webp",
+            "aspect": round(iw / ih, 4),
+            "color": color,
+            "section": section,
+            "url": f"{STORE_URL}/products/{p['handle']}",
+            "title": title,
+        })
+
+    order = {b: (si, bi) for si, s in enumerate(SECTIONS) for bi, b in enumerate(s[2])}
+    items.sort(key=lambda it: (order[it["brand"]], it["name"], it["price"]))
+    catalog = {
+        "store": STORE_URL,
+        "sections": [{"id": s[0], "title": s[1]} for s in SECTIONS],
+        "products": items,
+    }
+    OUT_JS.write_text(
+        "/* Generated by tools/build_catalog.py from AIHAA's Shopify feed. Do not edit by hand. */\n"
+        "window.AIHAA_CATALOG = " + json.dumps(catalog, ensure_ascii=False, indent=1) + ";\n",
+        encoding="utf-8",
+    )
+    print(f"{len(items)} products written; skipped: {skipped}")
+    for it in items:
+        n = it["notes"]
+        print(f"- [{it['section'][:4]}] {it['brand']} | {it['name']} | {it['size']} | {it['type']} | ${it['price']} | {it['color']} | notes={'Y' if n else '-'} | blurb={it['blurb'][:60]!r}")
+
+
+if __name__ == "__main__":
+    main()

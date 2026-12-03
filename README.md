@@ -1,0 +1,48 @@
+# AIHAA — 3D fragrance shop
+
+An animated storefront for AIHAA: a rainy night street opens into a warm boutique where the real
+catalogue sits on a lit shelf wall. Browse with the arrows, scroll, swipe or by clicking a bottle;
+the selected product slides forward in focus. Add to the bag, and checkout opens AIHAA's Shopify
+store with the cart already filled.
+
+- **42 fragrances** in three sections: Designer houses, Arabian perfumery, Everyday favourites
+- Real names, sizes, prices, scent notes and photos from AIHAA's Shopify store
+- "All" grid view of every product (also the whole shop on devices without 3D)
+- Works on desktop and mobile
+
+## Run it locally
+
+It's a static site, no build step. Serve the folder with any web server, for example:
+
+```
+python -m http.server 5173
+```
+
+then open http://localhost:5173/.
+
+## Refresh the products
+
+The catalogue is generated from the Shopify store's public product feed:
+
+1. Save `https://f4ik05-g0.myshopify.com/products.json?limit=250` (all pages) into `data/shopify-products.json`
+   and the main photos into `data/raw-photos/`.
+2. Run `python tools/build_catalog.py` (needs Pillow and NumPy).
+
+It writes `js/catalog.js` and the cut-out photos in `assets/products/`.
+Only fragrances with a photo and a price are put on the shelf.
+
+## Note on checkout
+
+Checkout uses Shopify's cart link (`/cart/<variant>:<qty>`). It only completes when the products'
+inventory is available to the **Online Store** sales channel in Shopify.
+
+## Files
+
+| Path | What it is |
+| --- | --- |
+| `index.html` | Page shell and shop interface |
+| `js/world.js` | The 3D scene (Three.js): street, shelf wall, camera, focus |
+| `js/store.js` | Shop logic: browsing, details, grid, bag, checkout |
+| `js/catalog.js` | Generated product data |
+| `css/store.css` | Styles |
+| `tools/build_catalog.py` | Builds the catalogue and photo cut-outs from the Shopify feed |

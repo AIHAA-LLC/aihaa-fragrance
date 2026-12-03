@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AIHAA — Fragrance Shop</title>
+  <meta name="description" content="Step inside the AIHAA fragrance shop: designer and Arabian perfumes from Lancôme, Yves Saint Laurent, Lattafa, Rasasi and more, on a 3D shelf wall.">
+  <meta name="theme-color" content="#05070c">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;600;700&family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/store.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body data-mode="loading">
+
+  <!-- Loader -->
+  <div class="loader" id="loader" aria-hidden="true">
+    <div class="loader__inner">
+      <div class="loader__brand"><span>A</span><span>I</span><span>H</span><span>A</span><span>A</span></div>
+      <div class="loader__bar"><span id="loaderBar"></span></div>
+      <div class="loader__meta"><span>Opening the boutique</span><span id="loaderCount">000</span></div>
+    </div>
+  </div>
+
+  <canvas id="world" aria-label="3D AIHAA boutique"></canvas>
+  <div class="shade" aria-hidden="true"></div>
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- Top bar -->
+  <header class="top">
+    <a class="logo" href="./" aria-label="AIHAA home">AIHAA<sup>®</sup></a>
+    <nav class="top__nav" aria-label="Store">
+      <button class="top__link" id="browseNav">Browse all</button>
+      <button class="top__link" id="notesNav" data-only="inside">Details</button>
+      <button class="top__link" id="exitBtn" data-only="inside">Exit to street</button>
+    </nav>
+    <button class="bag-btn" id="bagOpen" aria-label="Open bag">Bag <span id="bagCount">0</span></button>
+  </header>
+
+  <!-- Street / entrance -->
+  <section class="intro" id="intro">
+    <p class="intro__eyebrow">AIHAA — Fragrance shop</p>
+    <h1 class="intro__title">Designer &amp; Arabian<br>fragrances, after dark.</h1>
+    <p class="intro__lede"><span data-count>42</span> fragrances from Lancôme, Yves Saint Laurent, Lattafa, Rasasi and more, on the shelf. Step inside.</p>
+    <div class="intro__cta">
+      <button class="btn btn--light" id="enterBtn"><span>Enter the boutique</span><b>→</b></button>
+      <span class="intro__hint">or press Enter</span>
+    </div>
+  </section>
+
+  <!-- In-store shopping UI -->
+  <div class="shop" id="shop">
+    <button class="arrow arrow--prev" id="prevBtn" aria-label="Previous fragrance">←</button>
+    <button class="arrow arrow--next" id="nextBtn" aria-label="Next fragrance">→</button>
+
+    <div class="pinfo" aria-live="polite">
+      <div class="pinfo__count"><span id="pIndex">01</span><i></i><span id="pTotal">42</span><b id="pSection">Designer houses</b></div>
+      <p class="pinfo__code" id="pCode">Lancôme</p>
+      <h2 class="pinfo__name" id="pName">Idôle Aura</h2>
+      <p class="pinfo__notes"><span id="pNotes">50 ml · Eau de parfum · For her</span><em class="tag" id="pTag" hidden></em></p>
+    </div>
+
+    <div class="pbar">
+      <div class="sections" id="sections" role="tablist" aria-label="Shelf sections"></div>
+      <button class="pbar__browse" id="browseBtn" aria-label="Browse all fragrances"><i aria-hidden="true"></i><span>All</span></button>
+      <button class="btn btn--light btn--add" id="addBtn"><span>Add to bag</span><em id="pPrice">$20</em></button>
+    </div>
+
+    <div class="hint" id="hint">
+      <span><kbd>←</kbd><kbd>→</kbd> browse the shelf</span>
+      <span>Click a bottle to bring it forward</span>
+    </div>
+
+    <aside class="notes" id="notesPanel" aria-hidden="true">
+      <header>
+        <span class="notes__k" id="nBrand">Lancôme</span>
+        <button class="notes__close" id="notesClose" aria-label="Close details">✕</button>
+      </header>
+      <h3 id="nName">Idôle Aura</h3>
+      <p class="notes__desc" id="nDesc"></p>
+      <dl class="notes__layers" id="nLayers">
+        <div><dt>Top <small>first impression</small></dt><dd id="nTop"></dd></div>
+        <div><dt>Heart <small>after an hour</small></dt><dd id="nHeart"></dd></div>
+        <div><dt>Base <small>what lingers</small></dt><dd id="nBase"></dd></div>
+      </dl>
+      <p class="notes__none" id="nNone" hidden>The scent pyramid isn't listed for this one yet.</p>
+      <div class="notes__meta" id="nMeta"></div>
+      <a class="notes__link" id="nLink" href="#" target="_blank" rel="noopener">View on the AIHAA store ↗</a>
+    </aside>
+  </div>
+
+  <!-- Browse-all overlay (also the whole store when 3D isn't available) -->
+  <div class="browse" id="browse" aria-hidden="true">
+    <div class="browse__panel" role="dialog" aria-modal="true" aria-labelledby="browseTitle">
+      <header class="browse__head">
+        <h2 id="browseTitle">All fragrances <span id="browseCount">(42)</span></h2>
+        <button class="drawer__close" id="browseClose" aria-label="Close">Close ✕</button>
+      </header>
+      <div class="browse__body" id="browseBody"></div>
+    </div>
+  </div>
+
+  <!-- No-WebGL fallback -->
+  <div class="fallback" id="fallback" hidden>
+    <p>Your browser can't display the 3D shop, so here is the full shelf.</p>
+  </div>
+
+  <!-- Bag drawer -->
+  <div class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer__scrim" data-close></div>
+    <aside class="drawer__panel" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <header class="drawer__head">
+        <h2 id="drawerTitle">Your bag <span id="drawerCount">(0)</span></h2>
+        <button class="drawer__close" data-close aria-label="Close bag">Close ✕</button>
+      </header>
+      <p class="drawer__ship">Checkout opens on the AIHAA Shopify store, where shipping and taxes are calculated.</p>
+      <div class="drawer__items" id="cartItems"></div>
+      <footer class="drawer__foot">
+        <div class="drawer__row"><span>Subtotal</span><strong id="cartSubtotal">$0.00</strong></div>
+        <p class="drawer__fine">Prices in USD.</p>
+        <button class="btn btn--light btn--block" id="checkout"><span>Checkout on Shopify</span><b>↗</b></button>
+      </footer>
+    </aside>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/catalog.js"></script>
+  <script src="js/store.js"></script>
+  <script type="module" src="js/world.js"></script>
+</body>
+</html>
