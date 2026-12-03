@@ -786,7 +786,11 @@ function stopView(i) {
   const dist = THREE.MathUtils.clamp(0.72 / (2 * tanH * a), 2.0, 2.7);
   const visH = 2 * dist * tanH;
   // the shop UI sits low on the screen, so frame the product above centre
-  const off = visH * (a < 0.8 ? 0.13 : 0.05);
+  // phones carry a tall dock (name, section chips, bottle strip): centre the bottle in the space above it
+  const dockPx = innerHeight > 740 ? 360 : 320;
+  const off = innerWidth <= 640
+    ? visH * ((dockPx - 64) / (2 * innerHeight) + 0.02)
+    : visH * (a < 0.8 ? 0.13 : 0.05);
   return { pos: V(c.x, c.y + 0.06, c.z + dist), target: V(c.x, c.y - off, c.z) };
 }
 

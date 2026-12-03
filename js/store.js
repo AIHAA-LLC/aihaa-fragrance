@@ -84,10 +84,48 @@
 
   $("#pTotal").textContent = pad2(PRODUCTS.length);
   const shortTitle = (t) => t.split(" ")[0];
-  $("#sections").innerHTML = SECTIONS.map((s) => `
+  const sectionTabs = SECTIONS.map((s) => `
     <button role="tab" aria-selected="false" data-section="${esc(s.id)}" title="${esc(s.title)}">${esc(shortTitle(s.title))}</button>`).join("");
+  $("#sections").innerHTML = sectionTabs;
+  $("#railSections").innerHTML = sectionTabs;
 
-  function select(i, { force = false } = {}) {
+  /* Phone shelf picker: every bottle in one swipeable strip. The bottle in the middle is the one
+     on show, so swiping the strip walks the camera along the shelf. */
+  const rail = $("#rail");
+  rail.innerHTML = PRODUCTS.map((p, i) => `${i && p.section !== PRODUCTS[i - 1].section ? `<span class="rail__div" aria-hidden="true"></span>` : ""}
+    <button class="rail__item" data-index="${i}" style="--c:${esc(p.color)}" aria-label="${esc(`${p.brand} ${p.name} ${p.size}`)}"><img src="${esc(p.image)}" alt="" loading="lazy" decoding="async"></button>`).join("");
+  const railItems = $$(".rail__item", rail);
+  // while the strip is being scrolled by code (after a tap, swipe on the shelf or section jump),
+  // its scroll events must not pick products along the way; the guard ends once scrolling settles
+  let railAuto = false, railAutoT = 0;
+  const holdRail = (ms) => { railAuto = true; clearTimeout(railAutoT); railAutoT = setTimeout(() => { railAuto = false; }, ms); };
+  const railShown = () => rail.offsetParent !== null && getComputedStyle(rail).display !== "none";
+  function railTo(i, behavior = "smooth") {
+    const el = railItems[i];
+    if (!el || !railShown()) return;
+    holdRail(400);
+    rail.scrollTo({ left: el.offsetLeft + el.offsetWidth / 2 - rail.clientWidth / 2, behavior: reduceMotion ? "auto" : behavior });
+  }
+  rail.addEventListener("scroll", () => {
+    if (railAuto) return holdRail(150);
+    if (body.dataset.mode !== "inside") return;
+    const mid = rail.scrollLeft + rail.clientWidth / 2;
+    let best = current, bestD = Infinity;
+    for (const el of railItems) {
+      const d = Math.abs(el.offsetLeft + el.offsetWidth / 2 - mid);
+      if (d < bestD) { bestD = d; best = +el.dataset.index; }
+    }
+    if (best !== current) select(best, { fromRail: true });
+  }, { passive: true });
+  ["touchstart", "pointerdown", "wheel"].forEach((t) => rail.addEventListener(t, () => { railAuto = false; clearTimeout(railAutoT); }, { passive: true }));
+  rail.addEventListener("click", (e) => {
+    const b = e.target.closest(".rail__item");
+    if (!b) return;
+    const i = +b.dataset.index;
+    if (i === current) openNotes(); else select(i);
+  });
+
+  function select(i, { force = false, fromRail = false } = {}) {
     i = (i + PRODUCTS.length) % PRODUCTS.length;
     if (i === current && !force) return;
     current = i;
@@ -114,18 +152,20 @@
       ? `${short(p.price)} <s>${short(p.compareAt)}</s>`
       : short(p.price);
     $("#addBtn").setAttribute("aria-label", `Add ${p.brand} ${p.name} ${p.size}, ${short(p.price)}, to bag`);
-    $$("#sections button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.section === p.section)));
+    $$(".sections button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.section === p.section)));
+    railItems.forEach((el, k) => el.classList.toggle("is-current", k === i));
+    if (!fromRail) railTo(i, force ? "auto" : "smooth");
     fillNotes(p);
     dispatchEvent(new CustomEvent("aihaa:select", { detail: { index: i } }));
   }
   const step = (d) => { if (body.dataset.mode === "inside") select(current + d); };
 
-  $("#sections").addEventListener("click", (e) => {
+  $$(".sections").forEach((el) => el.addEventListener("click", (e) => {
     const b = e.target.closest("[data-section]");
     if (!b) return;
     const first = PRODUCTS.findIndex((p) => p.section === b.dataset.section);
     if (first >= 0) select(first);
-  });
+  }));
   $("#prevBtn").addEventListener("click", () => step(-1));
   $("#nextBtn").addEventListener("click", () => step(1));
   addEventListener("aihaa:pick", (e) => select(e.detail.index));
@@ -133,7 +173,7 @@
   // Wheel and swipe both step one product at a time
   let wheelAcc = 0, wheelLock = 0;
   addEventListener("wheel", (e) => {
-    if (body.dataset.mode !== "inside" || drawerOpen() || browseOpen() || e.target.closest(".notes, .drawer, .browse")) return;
+    if (body.dataset.mode !== "inside" || drawerOpen() || browseOpen() || e.target.closest(".notes, .drawer, .browse, .rail")) return;
     const now = performance.now();
     if (now < wheelLock) return;
     wheelAcc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
@@ -177,6 +217,7 @@
   const closeNotes = () => { notesPanel.classList.remove("is-open"); notesPanel.setAttribute("aria-hidden", "true"); };
   $("#notesNav").addEventListener("click", () => (notesPanel.classList.contains("is-open") ? closeNotes() : openNotes()));
   $("#notesClose").addEventListener("click", closeNotes);
+  $("#infoBtn").addEventListener("click", () => (notesPanel.classList.contains("is-open") ? closeNotes() : openNotes()));
 
   /* ---------------- Browse-all grid ---------------- */
 
@@ -349,6 +390,8 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove("is-show"), 2600);
   }
+
+  addEventListener("resize", () => railTo(current, "auto"));
 
   select(0, { force: true });
   renderBag();

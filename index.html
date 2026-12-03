@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;600;700&family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/store.css">
+  <link rel="stylesheet" href="css/store.css?v=2">
   <script type="importmap">
     {
       "imports": {
@@ -38,9 +38,9 @@
   <header class="top">
     <a class="logo" href="./" aria-label="AIHAA home">AIHAA<sup>®</sup></a>
     <nav class="top__nav" aria-label="Store">
-      <button class="top__link" id="browseNav">Browse all</button>
+      <button class="top__link" id="browseNav"><span class="lg">Browse </span>all</button>
       <button class="top__link" id="notesNav" data-only="inside">Details</button>
-      <button class="top__link" id="exitBtn" data-only="inside">Exit to street</button>
+      <button class="top__link" id="exitBtn" data-only="inside">Exit<span class="lg"> to street</span></button>
     </nav>
     <button class="bag-btn" id="bagOpen" aria-label="Open bag">Bag <span id="bagCount">0</span></button>
   </header>
@@ -68,9 +68,14 @@
       <p class="pinfo__notes"><span id="pNotes">50 ml · Eau de parfum · For her</span><em class="tag" id="pTag" hidden></em></p>
     </div>
 
+    <!-- Phone shelf picker: section chips + a swipeable strip of every bottle -->
+    <div class="sections sections--rail" id="railSections" role="tablist" aria-label="Shelf sections"></div>
+    <div class="rail" id="rail" aria-label="All fragrances"></div>
+
     <div class="pbar">
       <div class="sections" id="sections" role="tablist" aria-label="Shelf sections"></div>
       <button class="pbar__browse" id="browseBtn" aria-label="Browse all fragrances"><i aria-hidden="true"></i><span>All</span></button>
+      <button class="pbar__info" id="infoBtn" aria-label="Fragrance details"><i aria-hidden="true">i</i><span>Details</span></button>
       <button class="btn btn--light btn--add" id="addBtn"><span>Add to bag</span><em id="pPrice">$20</em></button>
     </div>
 
@@ -134,7 +139,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="js/catalog.js"></script>
-  <script src="js/store.js"></script>
-  <script type="module" src="js/world.js"></script>
+  <script src="js/store.js?v=2"></script>
+  <script type="module" src="js/world.js?v=2"></script>
 </body>
 </html>

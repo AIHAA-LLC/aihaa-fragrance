@@ -230,6 +230,43 @@ body:not([data-mode="inside"]) .pbar { transform: translateY(24px); }
 }
 kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-right: 4px; border-radius: 4px; border: 1px solid var(--line); font-family: inherit; font-size: 10px; }
 
+/* Phone shelf picker (shown only on narrow screens) */
+.rail, .sections--rail, .pbar__info { display: none; }
+.rail {
+  position: absolute; left: 0; right: 0; height: 92px;
+  display: none; align-items: center; gap: 8px;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scrollbar-width: none;
+  padding: 0 calc(50% - 32px);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+}
+.rail::-webkit-scrollbar { display: none; }
+.rail__item {
+  flex: 0 0 64px; height: 80px; scroll-snap-align: center; border-radius: 14px;
+  display: grid; place-items: center; position: relative;
+  background: radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--c) 30%, #1d1814), #110e0b 76%);
+  border: 1px solid rgba(246, 241, 234, 0.1);
+  transform: scale(0.86); opacity: 0.62;
+  transition: transform 0.35s var(--ease), opacity 0.35s, border-color 0.35s, box-shadow 0.35s;
+}
+.rail__item img { max-width: 76%; max-height: 82%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.5)); }
+.rail__item.is-current {
+  transform: scale(1); opacity: 1;
+  border-color: color-mix(in srgb, var(--accent) 70%, #fff 10%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 10px 24px rgba(0, 0, 0, 0.5);
+}
+.rail__div { flex: 0 0 1px; height: 46px; margin: 0 6px; background: var(--line); }
+.pbar__info {
+  align-items: center; gap: 8px; padding: 12px 16px; border-radius: 999px;
+  color: var(--fg); border: 1px solid var(--line);
+  font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+}
+.pbar__info i {
+  width: 16px; height: 16px; border-radius: 50%; border: 1px solid currentColor; display: grid; place-items: center;
+  font-style: normal; font-family: var(--f-body); font-size: 10px; letter-spacing: 0; text-transform: none; line-height: 1;
+}
+
 /* Scent notes panel */
 .notes {
   position: absolute; right: var(--pad); top: 50%; width: min(340px, calc(100vw - 2 * var(--pad)));
@@ -364,30 +401,66 @@ body[data-mode="fallback"] #browseClose, body[data-mode="fallback"] #browseNav {
   .arrow { top: 42%; }
 }
 @media (max-width: 640px) {
-  /* darker floor under the product name so the shelf behind never competes with it */
+  /* Bottom dock, stacked from the bottom up: action bar, bottle strip, section chips, product name */
+  :root { --dock-bar: 62px; --rail-h: 92px; --chips-h: 36px; }
+  .shop { --b0: calc(14px + env(safe-area-inset-bottom)); }
+  .pbar { left: 12px; right: 12px; bottom: var(--b0); gap: 8px; padding: 6px; justify-content: stretch; }
+  .rail { display: flex; bottom: calc(var(--b0) + var(--dock-bar) + 6px); }
+  .sections--rail {
+    display: flex; position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: calc(var(--b0) + var(--dock-bar) + var(--rail-h) + 10px);
+    background: rgba(14, 12, 10, 0.45); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  }
+  body:not([data-mode="inside"]) .sections--rail { transform: translate(-50%, 24px); }
+  .sections--rail button { padding: 8px 14px; }
+  .pinfo {
+    left: 18px; right: 18px; max-width: none; text-align: center;
+    bottom: calc(var(--b0) + var(--dock-bar) + var(--rail-h) + var(--chips-h) + 24px);
+  }
+  .pinfo__count { justify-content: center; margin-bottom: 8px; }
+  .pinfo__count b { display: none; }
+  .pinfo__name { font-size: 30px; margin: 6px 0 8px; text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7); }
+  .pinfo__name.is-long { font-size: 26px; }
+  .pinfo__name.is-xlong { font-size: 21px; }
+  .pinfo__notes { justify-content: center; font-size: 13.5px; }
+
+  /* darker floor under the dock so the shelf behind never competes with it */
   body[data-mode="inside"] .shade, body[data-mode="leaving"] .shade, body[data-mode="entering"] .shade {
     background:
       linear-gradient(180deg, rgba(5, 5, 6, 0.5) 0%, transparent 14%),
-      linear-gradient(0deg, rgba(8, 6, 4, 0.92) 0%, rgba(8, 6, 4, 0.78) 30%, rgba(8, 6, 4, 0.35) 44%, transparent 56%);
+      linear-gradient(0deg, rgba(8, 6, 4, 0.94) 0%, rgba(8, 6, 4, 0.86) 34%, rgba(8, 6, 4, 0.4) 46%, transparent 56%);
   }
-  .pinfo__name { text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7); }
+
   .top__nav .top__link:not(#exitBtn):not(#browseNav) { display: none !important; }
-  body[data-mode="inside"] #browseNav { display: none; }
-  .pbar { gap: 6px; padding: 6px; }
-  .sections { display: none; }
-  .pbar__browse { padding: 12px 16px; }
-  .btn--add { padding: 13px 18px; }
+  .lg { display: none; }
+  .arrow, .sections:not(.sections--rail), .pbar__browse { display: none; }
+  .pbar__info { display: inline-flex; }
+  .btn--add { flex: 1; padding: 15px 18px; }
+
+  /* details become a sheet over the dock */
+  .notes {
+    left: 10px; right: 10px; width: auto; top: auto; bottom: calc(var(--b0) + var(--dock-bar) + 8px);
+    transform: translateY(30px); max-height: calc(100vh - 160px); padding: 20px;
+  }
+  body[data-mode="inside"] .notes.is-open { transform: none; }
+  .notes__layers div { grid-template-columns: 96px 1fr; }
+
   .browse__panel { inset: 64px 10px 10px; }
   .browse__head, .browse__body { padding-left: 16px; padding-right: 16px; }
   .browse__grid { grid-template-columns: repeat(2, 1fr); }
-  .pinfo__count b { display: none; }
-  .btn--add span { display: none; }
-  .btn--add::before { content: "Add"; }
-  .btn--add em { border-left: 0; padding-left: 0; }
-  .arrow { width: 44px; height: 44px; margin-top: -22px; }
-  .pinfo__name { font-size: 40px; }
-  .pinfo__name.is-long { font-size: 32px; }
-  .pinfo__name.is-xlong { font-size: 26px; }
+}
+
+@media (max-width: 640px) and (max-height: 740px) {
+  :root { --rail-h: 80px; --chips-h: 32px; }
+  .rail { height: 80px; }
+  .rail__item { flex-basis: 56px; height: 70px; }
+  .rail { padding: 0 calc(50% - 28px); }
+  .pinfo { bottom: calc(var(--b0) + var(--dock-bar) + var(--rail-h) + var(--chips-h) + 18px); }
+  .pinfo__count { display: none; }
+  .pinfo__name { font-size: 26px; margin: 4px 0 6px; }
+  .pinfo__name.is-long { font-size: 23px; }
+  .pinfo__name.is-xlong { font-size: 19px; }
+  .sections--rail button { padding: 7px 13px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

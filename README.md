@@ -8,7 +8,7 @@ store with the cart already filled.
 - **42 fragrances** in three sections: Designer houses, Arabian perfumery, Everyday favourites
 - Real names, sizes, prices, scent notes and photos from AIHAA's Shopify store
 - "All" grid view of every product (also the whole shop on devices without 3D)
-- Works on desktop and mobile
+- Works on desktop and mobile; on phones a swipeable strip of every bottle sits under the product
 
 ## Run it locally
 
