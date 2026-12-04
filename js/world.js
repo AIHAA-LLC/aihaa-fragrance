@@ -1,5 +1,5 @@
-/* AIHAA — the 3D boutique.
-   A night-time street entrance that opens onto a lit shelf wall of AIHAA's real catalogue.
+/* KALITY — the 3D boutique.
+   A night-time street entrance that opens onto a lit shelf wall of KALITY's real catalogue.
    Talks to the UI (store.js) through window events:
      in : aihaa:enter, aihaa:exit, aihaa:select {index}, aihaa:overview {on}, aihaa:dock {px},
          aihaa:panto {index}, aihaa:nudge {dir}
@@ -314,7 +314,7 @@ function textCanvas(lines, w = 1024, h = 256) {
 const clampTex = (t) => { t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; };
 
 // Brand mark high on the back wall
-const wallMarkTex = tex(textCanvas([{ text: "AIHAA", font: "600 120px Unbounded, sans-serif", y: 128, color: "#5b4a3a", spacing: "60px" }]));
+const wallMarkTex = tex(textCanvas([{ text: "KALITY", font: "600 120px Unbounded, sans-serif", y: 128, color: "#5b4a3a", spacing: "48px" }]));
 const wallMark = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshStandardMaterial({ map: wallMarkTex, transparent: true, roughness: 0.6, metalness: 0.4 }));
 wallMark.position.set(0, 3.75, ROOM.zBack + 0.02);
 interior.add(wallMark);
@@ -622,7 +622,7 @@ const doors = [-1, 1].map((side) => {
   handle.position.set(-side * (DOOR_W / 4 - 0.12), 1.15, 0.05);
   const etch = new THREE.Mesh(
     new THREE.PlaneGeometry(0.9, 0.22),
-    new THREE.MeshBasicMaterial({ map: tex(textCanvas([{ text: "AIHAA", font: "600 120px Unbounded, sans-serif", y: 128, spacing: "50px" }])), transparent: true, opacity: 0.55 })
+    new THREE.MeshBasicMaterial({ map: tex(textCanvas([{ text: "KALITY", font: "600 120px Unbounded, sans-serif", y: 128, spacing: "40px" }])), transparent: true, opacity: 0.55 })
   );
   etch.position.set(0, 1.65, 0.017);
   etch.visible = side === -1;
@@ -664,7 +664,7 @@ exterior.add(winSpot);
 
 // Illuminated sign
 const signTex = tex(textCanvas([
-  { text: "AIHAA", font: "600 150px Unbounded, sans-serif", y: 112, spacing: "70px" },
+  { text: "KALITY", font: "600 150px Unbounded, sans-serif", y: 112, spacing: "60px" },
   { text: "FRAGRANCES", font: "400 30px 'JetBrains Mono', monospace", y: 218, spacing: "22px", alpha: 0.7 },
 ], 1400, 260));
 const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 0.67), new THREE.MeshBasicMaterial({ map: signTex, transparent: true, color: new THREE.Color(2.4, 2.3, 2.2) }));
@@ -704,7 +704,7 @@ function posterCanvas() {
   ctx.fillStyle = "#fff";
   ctx.textAlign = "left";
   ctx.font = "400 22px 'JetBrains Mono', monospace";
-  ctx.fillText("AIHAA — FRAGRANCES", 48, 80);
+  ctx.fillText("KALITY — FRAGRANCES", 48, 80);
   ctx.font = "600 78px Unbounded, sans-serif";
   ctx.fillText("STEP", 40, 690);
   ctx.fillText("INSIDE", 40, 775);

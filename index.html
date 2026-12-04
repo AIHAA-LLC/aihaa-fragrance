@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>AIHAA — Fragrance Shop</title>
-  <meta name="description" content="Step inside the AIHAA fragrance shop: designer and Arabian perfumes from Lancôme, Yves Saint Laurent, Lattafa, Rasasi and more, on a 3D shelf wall.">
+  <title>KALITY — Fragrance Shop</title>
+  <meta name="description" content="Step inside the KALITY fragrance shop: designer and Arabian perfumes from Lancôme, Yves Saint Laurent, Lattafa, Rasasi and more, on a 3D shelf wall.">
   <meta name="theme-color" content="#05070c">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;600;700&family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/store.css?v=4">
+  <link rel="stylesheet" href="css/store.css?v=5">
   <script type="importmap">
     {
       "imports": {
@@ -30,13 +30,13 @@
     </div>
   </div>
 
-  <canvas id="world" aria-label="3D AIHAA boutique"></canvas>
+  <canvas id="world" aria-label="3D KALITY boutique"></canvas>
   <div class="shade" aria-hidden="true"></div>
   <div class="grain" aria-hidden="true"></div>
 
   <!-- Top bar -->
   <header class="top">
-    <a class="logo" href="./" aria-label="AIHAA home">AIHAA<sup>®</sup></a>
+    <a class="logo" href="./" aria-label="KALITY home">KALITY</a>
     <nav class="top__nav" aria-label="Store">
       <button class="top__link" id="browseNav"><span class="lg">Browse </span>all</button>
       <button class="top__link" id="exitBtn" data-only="inside">Exit<span class="lg"> to street</span></button>
@@ -46,7 +46,7 @@
 
   <!-- Street / entrance -->
   <section class="intro" id="intro">
-    <p class="intro__eyebrow">AIHAA — Fragrance shop</p>
+    <p class="intro__eyebrow">KALITY — Fragrance shop</p>
     <h1 class="intro__title">Designer &amp; Arabian<br>fragrances, after dark.</h1>
     <p class="intro__lede"><span data-count>42</span> fragrances from Lancôme, Yves Saint Laurent, Lattafa, Rasasi and more, on the shelf. Step inside.</p>
     <div class="intro__cta">
@@ -106,7 +106,7 @@
         </dl>
         <p class="notes__none" id="nNone" hidden>The scent pyramid isn't listed for this one yet.</p>
         <div class="notes__meta" id="nMeta"></div>
-        <a class="notes__link" id="nLink" href="#" target="_blank" rel="noopener">View on the AIHAA store ↗</a>
+        <a class="notes__link" id="nLink" href="#" target="_blank" rel="noopener">View on kality.us ↗</a>
         <button class="notes__more" id="moreBtn" aria-expanded="false">More about it</button>
       </aside>
 
@@ -125,7 +125,7 @@
 
   <!-- No-WebGL fallback -->
   <div class="fallback" id="fallback" hidden>
-    <p>Your browser can't display the 3D shop, so here is the full shelf. Tap a fragrance to open it on the AIHAA store.</p>
+    <p>Your browser can't display the 3D shop, so here is the full shelf. Tap a fragrance to open it on kality.us.</p>
   </div>
 
   <!-- Bag drawer -->
@@ -136,7 +136,7 @@
         <h2 id="drawerTitle">Your bag <span id="drawerCount">(0)</span></h2>
         <button class="drawer__close" data-close aria-label="Close bag">Close ✕</button>
       </header>
-      <p class="drawer__ship">Checkout opens on the AIHAA Shopify store, where shipping and taxes are calculated.</p>
+      <p class="drawer__ship">Checkout opens on kality.us, where shipping and taxes are calculated.</p>
       <div class="drawer__items" id="cartItems"></div>
       <footer class="drawer__foot">
         <div class="drawer__row"><span>Subtotal</span><strong id="cartSubtotal">$0.00</strong></div>
@@ -149,7 +149,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="js/catalog.js"></script>
-  <script src="js/store.js?v=4"></script>
-  <script type="module" src="js/world.js?v=4"></script>
+  <script src="js/store.js?v=5"></script>
+  <script type="module" src="js/world.js?v=5"></script>
 </body>
 </html>

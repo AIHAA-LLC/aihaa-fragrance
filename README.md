@@ -1,12 +1,12 @@
-# AIHAA — 3D fragrance shop
+# KALITY — 3D fragrance shop
 
-An animated storefront for AIHAA: a rainy night street opens into a warm boutique where the real
+An animated storefront for KALITY (kality.us, run by AIHAA LLC): a rainy night street opens into a warm boutique where the real
 catalogue sits on a lit shelf wall. Browse with the arrows, scroll, swipe or by clicking a bottle;
-the selected product slides forward in focus. Add to the bag, and checkout opens AIHAA's Shopify
+the selected product slides forward in focus. Add to the bag, and checkout opens KALITY's Shopify
 store with the cart already filled.
 
 - **42 fragrances** in three sections: Designer houses, Arabian perfumery, Everyday favourites
-- Real names, sizes, prices, scent notes and photos from AIHAA's Shopify store
+- Real names, sizes, prices, scent notes and photos from KALITY's Shopify store
 - Inside you stand back from the lit shelf wall and slide along it (drag, swipe, scroll or the section chips); tap or click a bottle and the camera zooms in on it with its notes and price
 - On devices without 3D the whole shelf is shown as a searchable gallery
 
@@ -24,7 +24,7 @@ then open http://localhost:5173/.
 
 The catalogue is generated from the Shopify store's public product feed:
 
-1. Save `https://f4ik05-g0.myshopify.com/products.json?limit=250` (all pages) into `data/shopify-products.json`
+1. Save `https://kality.us/products.json?limit=250` (all pages) into `data/shopify-products.json`
    and the main photos into `data/raw-photos/`.
 2. Run `python tools/build_catalog.py` (needs Pillow and NumPy).
 
