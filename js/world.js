@@ -1,7 +1,7 @@
 /* AIHAA — the 3D boutique.
    A night-time street entrance that opens onto a lit shelf wall of AIHAA's real catalogue.
    Talks to the UI (store.js) through window events:
-     in : aihaa:enter, aihaa:exit, aihaa:select {index}
+     in : aihaa:enter, aihaa:exit, aihaa:select {index}, aihaa:overview {on}, aihaa:dock {px}
      out: aihaa:progress {p}, aihaa:ready, aihaa:inside, aihaa:outside, aihaa:pick {index}, aihaa:nowebgl */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
@@ -778,21 +778,49 @@ function liftedCenter(i, out = new THREE.Vector3()) {
   return out.set(s.x, s.y + 0.03 + (d.h * LIFT_SCALE) / 2, s.z + PULL);
 }
 
+// The shop UI tells us when the gallery of every fragrance is up (the camera then stands back
+// and takes in the whole wall) and how tall the phone's detail sheet is.
+let overview = true;
+let dockPx = 0;
+addEventListener("aihaa:overview", (e) => { overview = !!e.detail?.on; });
+addEventListener("aihaa:dock", (e) => { dockPx = Math.max(0, +e.detail?.px || 0); });
+
 function stopView(i) {
   const c = liftedCenter(i);
   const a = camera.aspect;
   const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   // show a good stretch of the wall; on narrow screens keep at least the product's column in view
-  const dist = THREE.MathUtils.clamp(0.72 / (2 * tanH * a), 2.0, 2.7);
-  const visH = 2 * dist * tanH;
-  // the shop UI sits low on the screen, so frame the product above centre
-  // phones carry a tall dock (name, section chips, bottle strip): centre the bottle in the space above it
-  const dockPx = innerHeight > 740 ? 360 : 320;
-  const off = innerWidth <= 640
-    ? visH * ((dockPx - 64) / (2 * innerHeight) + 0.02)
-    : visH * (a < 0.8 ? 0.13 : 0.05);
-  return { pos: V(c.x, c.y + 0.06, c.z + dist), target: V(c.x, c.y - off, c.z) };
+  let dist = THREE.MathUtils.clamp(0.72 / (2 * tanH * a), 2.0, 2.7);
+  let offY, offX = 0;
+  if (innerWidth <= 640) {
+    // phones: fit the whole bottle in the space between the back button and the detail sheet, centred there
+    const dock = dockPx || 320;
+    const top = 116;
+    const free = Math.max(0.25, (innerHeight - dock - top) / innerHeight);
+    const bottleH = (displays[i] ?? displays[0]).h * LIFT_SCALE;
+    dist = THREE.MathUtils.clamp(Math.max(dist, (bottleH * 1.45) / (2 * tanH * free)), 2.0, 4.2);
+    offY = 2 * dist * tanH * ((dock - top) / (2 * innerHeight));
+  } else {
+    const visH = 2 * dist * tanH;
+    // wider screens: the name sits low on the left and the details on the right, so frame the bottle a bit left of centre
+    offY = visH * (a < 0.8 ? 0.13 : 0.05);
+    if (a > 1.1) offX = visH * a * 0.08;
+  }
+  return { pos: V(c.x + offX, c.y + 0.06, c.z + dist), target: V(c.x + offX, c.y - offY, c.z) };
 }
+
+// The whole shelf wall from a few steps back, behind the gallery
+const WALL = SLOTS.reduce((r, s) => ({ x0: Math.min(r.x0, s.x), x1: Math.max(r.x1, s.x) }), { x0: Infinity, x1: -Infinity });
+function wideView() {
+  const a = camera.aspect;
+  const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const cx = (WALL.x0 + WALL.x1) / 2;
+  const w = WALL.x1 - WALL.x0 + 1.2;
+  const dist = THREE.MathUtils.clamp(w / (2 * tanH * Math.max(a, 0.9)), 3.2, 8);
+  return { pos: V(cx, 1.62, PROD_Z + dist), target: V(cx, 1.42, PROD_Z) };
+}
+const wallCenter = V((WALL.x0 + WALL.x1) / 2, 1.45, PROD_Z);
+const insideView = () => (overview ? wideView() : stopView(current));
 
 const camPos = outsideView().pos;
 const camTarget = outsideView().target;
@@ -817,7 +845,7 @@ addEventListener("aihaa:enter", () => {
   if (mode !== "outside") return;
   mode = "entering";
   doorGoal = 1;
-  const end = stopView(current);
+  const end = insideView();
   startTween(
     [camPos.clone(), V(0, 1.62, FACADE_Z + 4.2), V(0, 1.6, FACADE_Z + 0.2), V(end.pos.x * 0.35, 1.7, 2.9), V(end.pos.x * 0.8, (1.7 + end.pos.y) / 2, 0.4), end.pos],
     [camTarget.clone(), V(0, 1.7, FACADE_Z - 2), V(0, 1.45, 0), V(end.target.x * 0.5, 1.5, PROD_Z), V(end.target.x * 0.9, end.target.y, PROD_Z), end.target],
@@ -932,7 +960,7 @@ function frame(now) {
     goalTarget.copy(camTarget);
     if (raw >= 1) { const done = tween.onDone; tween = null; done?.(); }
   } else {
-    const view = mode === "inside" ? stopView(current) : outsideView();
+    const view = mode === "inside" ? insideView() : outsideView();
     goalPos.copy(view.pos);
     goalTarget.copy(view.target);
     const k = 1 - Math.exp(-dt * (reduceMotion ? 20 : 3.2));
@@ -961,7 +989,7 @@ function frame(now) {
   // Shelf: the selected product slides out, grows and turns gently; the rest wait in the shade
   const inside = mode === "inside" || mode === "entering";
   displays.forEach((d, i) => {
-    const goal = inside && i === current ? 1 : 0;
+    const goal = inside && !overview && i === current ? 1 : 0;
     d.lift += (goal - d.lift) * (1 - Math.exp(-dt * 3.4));
     const l = d.lift;
     const e = l * l * (3 - 2 * l);
@@ -987,7 +1015,7 @@ function frame(now) {
   const kk = 1 - Math.exp(-dt * 4);
   key.position.lerp(keyPos, kk);
   key.target.position.lerp(keyTarget, kk);
-  key.intensity = inside ? 14 : 4;
+  key.intensity = inside ? (overview ? 6 : 14) : 4;
 
   // Rain falls only while we're outside-ish
   const outsideness = THREE.MathUtils.clamp((camera.position.z - FACADE_Z + 1) / 3, 0, 1);
@@ -1006,10 +1034,11 @@ function frame(now) {
 
   // Depth of field: focus on the selected product inside, the door outside
   if (mode === "outside" || mode === "leaving") focusPoint.set(0, 1.6, FACADE_Z + FACADE_DEPTH);
+  else if (overview) focusPoint.copy(wallCenter);
   else liftedCenter(current, focusPoint);
   const u = bokeh.uniforms;
   u.focus.value += (camera.position.distanceTo(focusPoint) - u.focus.value) * (1 - Math.exp(-dt * 6));
-  const apGoal = mode === "inside" ? 0.011 : mode === "entering" ? 0.004 : 0.0025;
+  const apGoal = mode === "inside" ? (overview ? 0.003 : 0.011) : mode === "entering" ? 0.004 : 0.0025;
   u.aperture.value += (apGoal - u.aperture.value) * (1 - Math.exp(-dt * 2));
 
   composer.render(dt);
