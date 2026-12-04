@@ -29,7 +29,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 ::selection { background: var(--fg); color: #000; }
 [hidden] { display: none !important; }
 
-#world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+#world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
 /* Soft gradient so UI text stays legible over the scene */
 .shade {
@@ -150,7 +150,51 @@ body[data-mode="outside"] .intro > :nth-child(4) { transition-delay: 0.3s; }
 .intro__cta { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
 .intro__hint { color: var(--faint); }
 
-/* ---------- Gallery: every fragrance at a glance ---------- */
+/* ---------- Shelf overview controls ---------- */
+
+.shelfui { position: fixed; inset: 0; z-index: 11; pointer-events: none; visibility: hidden; transition: visibility 0s 0.6s; }
+body[data-mode="inside"][data-view="all"] .shelfui { visibility: visible; transition: visibility 0s; }
+.shelfbar {
+  position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom));
+  display: grid; justify-items: center; gap: 12px; width: max-content; max-width: calc(100vw - 24px);
+  transform: translate(-50%, 20px); opacity: 0; transition: opacity 0.7s var(--ease), transform 0.8s var(--ease);
+}
+body[data-mode="inside"][data-view="all"] .shelfbar { transform: translate(-50%, 0); opacity: 1; transition-delay: 0.25s; }
+.shelfbar__hint {
+  font-family: var(--f-mono); font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--fg); opacity: 0.8; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.8);
+  transition: opacity 0.8s var(--ease);
+}
+.shelfbar__hint.is-done { opacity: 0; }
+.only-mouse { display: none; }
+@media (hover: hover) and (pointer: fine) { .only-mouse { display: inline; } .only-touch { display: none; } }
+.shelfbar__chips {
+  pointer-events: auto; display: flex; gap: 4px; padding: 5px; border-radius: 999px;
+  background: rgba(14, 12, 10, 0.6); border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
+}
+.shelfbar__chips button {
+  height: 40px; padding: 0 18px; border-radius: 999px; white-space: nowrap;
+  font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--muted); transition: background 0.35s, color 0.35s;
+}
+.shelfbar__chips button:hover { color: var(--fg); }
+.shelfbar__chips button[aria-selected="true"] { background: var(--fg); color: #0b0906; }
+
+/* the name label that follows the bottle under the mouse */
+.peek {
+  position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 1px;
+  padding: 9px 14px 10px; border-radius: 14px; text-align: center; white-space: nowrap;
+  background: rgba(14, 12, 10, 0.72); border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  opacity: 0; transition: opacity 0.25s;
+}
+.peek.is-show { opacity: 1; }
+.peek span { font-family: var(--f-mono); font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.peek b { font-family: var(--f-display); font-weight: 500; font-size: 15px; }
+.peek em { font-style: normal; font-family: var(--f-mono); font-size: 11px; color: var(--muted); }
+
+/* ---------- Gallery: every fragrance at a glance (devices without 3D) ---------- */
 
 .gallery {
   position: fixed; inset: 0; z-index: 12; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
@@ -158,11 +202,11 @@ body[data-mode="outside"] .intro > :nth-child(4) { transition-delay: 0.3s; }
   background: linear-gradient(180deg, rgba(9, 7, 5, 0.94) 0%, rgba(9, 7, 5, 0.86) 30%, rgba(9, 7, 5, 0.9) 100%);
   opacity: 0; visibility: hidden; transition: opacity 0.6s var(--ease), visibility 0s 0.6s;
 }
-body[data-mode="inside"][data-view="all"] .gallery, body[data-mode="fallback"] .gallery {
+body[data-mode="fallback"] .gallery {
   opacity: 1; visibility: visible; transition: opacity 0.9s var(--ease) 0.15s, visibility 0s;
 }
 .gallery > * { max-width: 1240px; margin-left: auto; margin-right: auto; }
-body[data-mode="inside"][data-view="all"] .top, body[data-mode="fallback"] .top {
+body[data-mode="fallback"] .top {
   background: linear-gradient(180deg, rgba(9, 7, 5, 0.96) 60%, rgba(9, 7, 5, 0));
 }
 .gallery__eyebrow { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
@@ -390,6 +434,9 @@ body[data-mode="fallback"] #browseNav, body[data-mode="inside"] #browseNav { dis
 @media (max-width: 640px) {
   .top__nav .top__link:not(#exitBtn):not(#browseNav) { display: none !important; }
   .lg { display: none; }
+  .shelfbar { bottom: calc(16px + env(safe-area-inset-bottom)); gap: 10px; }
+  .shelfbar__chips button { padding: 0 14px; }
+
   /* Gallery: two big columns */
   .gallery { padding: calc(70px + env(safe-area-inset-top)) 12px calc(36px + env(safe-area-inset-bottom)); }
   .gallery__head { padding: 0 4px; }
@@ -409,6 +456,11 @@ body[data-mode="fallback"] #browseNav, body[data-mode="inside"] #browseNav { dis
   .back { top: calc(70px + env(safe-area-inset-top)); left: 12px; padding: 9px 14px 9px 12px; }
   body[data-mode="inside"] .shade, body[data-mode="leaving"] .shade, body[data-mode="entering"] .shade {
     background: linear-gradient(180deg, rgba(5, 5, 6, 0.55) 0%, transparent 16%);
+  }
+  body[data-mode="inside"][data-view="all"] .shade {
+    background:
+      linear-gradient(180deg, rgba(5, 5, 6, 0.92) 0%, rgba(5, 5, 6, 0.6) 7%, transparent 13%),
+      linear-gradient(0deg, rgba(5, 5, 6, 0.7) 0%, transparent 16%);
   }
   .pview {
     inset: auto 0 0 0; max-height: 74vh; overflow-y: auto; overscroll-behavior: contain;

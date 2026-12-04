@@ -66,28 +66,20 @@
 
   const gallery = $("#gallery");
   let view = "all";
-  function setView(v, { focusCard = false } = {}) {
+  function setView(v) {
     view = v;
     body.dataset.view = v;
-    const showGallery = v === "all" && (body.dataset.mode === "inside" || body.dataset.mode === "fallback");
-    gallery.setAttribute("aria-hidden", String(!showGallery));
+    gallery.setAttribute("aria-hidden", String(body.dataset.mode !== "fallback"));
     emit("aihaa:overview", { on: v === "all" });
     if (v === "all") {
-      markCurrentCard();
-      if (focusCard) {
-        const card = cards[current];
-        if (card && !card.hidden) {
-          card.scrollIntoView({ block: "center", behavior: "auto" });
-          card.focus({ preventScroll: true });
-        }
-      }
+      hidePeek();
     } else {
       setNotesMore(false);
       requestAnimationFrame(reportDock);
     }
   }
   const open = (i) => { select(i, { force: true }); setView("one"); };
-  const backToAll = () => { if (body.dataset.mode === "inside" && view === "one") setView("all", { focusCard: true }); };
+  const backToAll = () => { if (body.dataset.mode === "inside" && view === "one") setView("all"); };
 
   /* ---------------- Entrance ---------------- */
 
@@ -101,7 +93,7 @@
     setMode("leaving");
     dispatchEvent(new Event("aihaa:exit"));
   }
-  addEventListener("aihaa:inside", () => { setMode("inside"); gallery.scrollTop = 0; setView(view); });
+  addEventListener("aihaa:inside", () => { setMode("inside"); setView(view); });
   addEventListener("aihaa:outside", () => { setMode("outside"); setView("all"); });
   $("#enterBtn").addEventListener("click", enter);
   $("#exitBtn").addEventListener("click", exit);
@@ -111,7 +103,41 @@
   });
   $("#backBtn").addEventListener("click", backToAll);
 
-  /* ---------------- Gallery ---------------- */
+  /* ---------------- Shelf overview: section chips, hint, the label under the mouse ---------------- */
+
+  const firstOf = (id) => PRODUCTS.findIndex((p) => p.section === id);
+  $("#shelfSections").innerHTML = SECTIONS.map((s) => `
+    <button role="tab" aria-selected="false" data-section="${esc(s.id)}" title="${esc(s.title)}">${esc(s.title.split(" ")[0])}</button>`).join("");
+  $("#shelfSections").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-section]");
+    if (b) emit("aihaa:panto", { index: firstOf(b.dataset.section) });
+  });
+  addEventListener("aihaa:shelfat", (e) => {
+    $$("#shelfSections button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.section === e.detail.section)));
+  });
+  // the hint fades once people have moved along the shelf
+  $("#world").addEventListener("pointerdown", () => {
+    if (body.dataset.mode === "inside" && view === "all") $("#shelfHint").classList.add("is-done");
+  });
+
+  const peek = $("#peek");
+  let peekIndex = -1;
+  function hidePeek() { peek.classList.remove("is-show"); peekIndex = -1; }
+  addEventListener("aihaa:hover", (e) => {
+    const { index, x, y } = e.detail;
+    if (index < 0 || view !== "all") return hidePeek();
+    if (index !== peekIndex) {
+      const p = PRODUCTS[index];
+      $("#peekBrand").textContent = p.brand;
+      $("#peekName").textContent = p.name;
+      $("#peekPrice").textContent = `${p.size} · ${short(p.price)}`;
+      peekIndex = index;
+    }
+    peek.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
+    peek.classList.add("is-show");
+  });
+
+  /* ---------------- Gallery (only when the 3D shop can't run) ---------------- */
 
   $("#filters").innerHTML = [{ id: "all", title: "All" }, ...SECTIONS].map((s, k) => `
     <button role="tab" aria-selected="${k === 0}" data-filter="${esc(s.id)}">${esc(s.id === "all" ? "All" : s.title.split(" ")[0])}</button>`).join("");
@@ -215,7 +241,7 @@
 
   $("#prevBtn").addEventListener("click", () => step(-1));
   $("#nextBtn").addEventListener("click", () => step(1));
-  // a click on a bottle in the 3D shop opens it, even straight from the overview
+  // a tap or click on a bottle on the shelf zooms in on it
   addEventListener("aihaa:pick", (e) => open(e.detail.index));
 
   // In the close-up, the wheel and a sideways swipe walk to the neighbouring fragrance
@@ -387,6 +413,10 @@
     if (mode === "inside" && view === "one") {
       if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); step(1); }
       if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); step(-1); }
+    }
+    if (mode === "inside" && view === "all") {
+      if (e.key === "ArrowRight") { e.preventDefault(); emit("aihaa:nudge", { dir: 1 }); }
+      if (e.key === "ArrowLeft") { e.preventDefault(); emit("aihaa:nudge", { dir: -1 }); }
     }
   });
 

@@ -1,8 +1,10 @@
 /* AIHAA — the 3D boutique.
    A night-time street entrance that opens onto a lit shelf wall of AIHAA's real catalogue.
    Talks to the UI (store.js) through window events:
-     in : aihaa:enter, aihaa:exit, aihaa:select {index}, aihaa:overview {on}, aihaa:dock {px}
-     out: aihaa:progress {p}, aihaa:ready, aihaa:inside, aihaa:outside, aihaa:pick {index}, aihaa:nowebgl */
+     in : aihaa:enter, aihaa:exit, aihaa:select {index}, aihaa:overview {on}, aihaa:dock {px},
+         aihaa:panto {index}, aihaa:nudge {dir}
+     out: aihaa:progress {p}, aihaa:ready, aihaa:inside, aihaa:outside, aihaa:pick {index}, aihaa:nowebgl,
+         aihaa:hover {index, x, y}, aihaa:shelfat {section}, aihaa:panned */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -778,11 +780,18 @@ function liftedCenter(i, out = new THREE.Vector3()) {
   return out.set(s.x, s.y + 0.03 + (d.h * LIFT_SCALE) / 2, s.z + PULL);
 }
 
-// The shop UI tells us when the gallery of every fragrance is up (the camera then stands back
-// and takes in the whole wall) and how tall the phone's detail sheet is.
+// The shop UI says whether we're looking at the whole shelf (overview) or one bottle up close,
+// and how tall the phone's detail sheet is.
 let overview = true;
 let dockPx = 0;
-addEventListener("aihaa:overview", (e) => { overview = !!e.detail?.on; });
+let zoomAt = 0; // when the view last switched, so the zoom in/out stays slow and smooth
+let panX = 0, panGoal = 0, panVel = 0; // where the camera stands along the shelf in the overview
+addEventListener("aihaa:overview", (e) => {
+  const on = !!e.detail?.on;
+  if (on && !overview) panGoal = panX = clampPan(SLOTS[current]?.x ?? panGoal); // zoom out to where that bottle stands
+  if (on !== overview) zoomAt = performance.now();
+  overview = on;
+});
 addEventListener("aihaa:dock", (e) => { dockPx = Math.max(0, +e.detail?.px || 0); });
 
 function stopView(i) {
@@ -809,18 +818,42 @@ function stopView(i) {
   return { pos: V(c.x + offX, c.y + 0.06, c.z + dist), target: V(c.x + offX, c.y - offY, c.z) };
 }
 
-// The whole shelf wall from a few steps back, behind the gallery
+/* Overview: the camera stands back so all three shelves fit between the top bar and the section
+   chips, and slides along the wall as you drag, swipe or scroll. */
 const WALL = SLOTS.reduce((r, s) => ({ x0: Math.min(r.x0, s.x), x1: Math.max(r.x1, s.x) }), { x0: Infinity, x1: -Infinity });
-function wideView() {
+const WALL_Y0 = BAY_Y0 - 0.06, WALL_Y1 = BAY_Y1 + 0.06;
+function shelfFrame() {
   const a = camera.aspect;
   const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const cx = (WALL.x0 + WALL.x1) / 2;
-  const w = WALL.x1 - WALL.x0 + 1.2;
-  const dist = THREE.MathUtils.clamp(w / (2 * tanH * Math.max(a, 0.9)), 3.2, 8);
-  return { pos: V(cx, 1.62, PROD_Z + dist), target: V(cx, 1.42, PROD_Z) };
+  const phone = innerWidth <= 640;
+  const topUI = phone ? 64 : 76, botUI = phone ? 118 : 134;
+  const free = (innerHeight - topUI - botUI) / innerHeight;
+  // fit the shelves' height; on a phone also keep about two columns across so you see several bottles at once
+  let visH = Math.max((WALL_Y1 - WALL_Y0) / free, phone ? 1.35 / a : 0);
+  visH = Math.min(visH, 2 * 5.2 * tanH);
+  const dist = visH / (2 * tanH);
+  return { dist, visH, visW: visH * a, offY: visH * ((botUI - topUI) / (2 * innerHeight)) };
 }
-const wallCenter = V((WALL.x0 + WALL.x1) / 2, 1.45, PROD_Z);
-const insideView = () => (overview ? wideView() : stopView(current));
+function clampPan(x) {
+  const { visW } = shelfFrame();
+  const lo = WALL.x0 - 0.42 + visW / 2, hi = WALL.x1 + 0.42 - visW / 2;
+  return lo > hi ? (WALL.x0 + WALL.x1) / 2 : THREE.MathUtils.clamp(x, lo, hi);
+}
+function shelfView() {
+  const f = shelfFrame();
+  const y = (WALL_Y0 + WALL_Y1) / 2;
+  return { pos: V(panX, y + 0.05, PROD_Z + f.dist), target: V(panX, y - f.offY, PROD_Z) };
+}
+const insideView = () => (overview ? shelfView() : stopView(current));
+const panStep = (dir) => { panVel = 0; panGoal = clampPan(panGoal + dir * shelfFrame().visW * 0.6); };
+addEventListener("aihaa:nudge", (e) => { if (mode === "inside" && overview) panStep(Math.sign(e.detail?.dir || 0)); });
+addEventListener("aihaa:panto", (e) => {
+  const s = SLOTS[e.detail?.index];
+  if (!s) return;
+  // bring that section's first column in from the left edge
+  panVel = 0;
+  panGoal = clampPan(s.x - COL * 0.55 + shelfFrame().visW / 2);
+});
 
 const camPos = outsideView().pos;
 const camTarget = outsideView().target;
@@ -845,6 +878,7 @@ addEventListener("aihaa:enter", () => {
   if (mode !== "outside") return;
   mode = "entering";
   doorGoal = 1;
+  panGoal = panX = clampPan(-Infinity); // walk in facing the start of the shelf
   const end = insideView();
   startTween(
     [camPos.clone(), V(0, 1.62, FACADE_Z + 4.2), V(0, 1.6, FACADE_Z + 0.2), V(end.pos.x * 0.35, 1.7, 2.9), V(end.pos.x * 0.8, (1.7 + end.pos.y) / 2, 0.4), end.pos],
@@ -883,16 +917,53 @@ function pickAt(x, y) {
   const hit = raycaster.intersectObjects(pickables, false)[0];
   return hit ? hit.object.userData.index : -1;
 }
-let downAt = null;
-canvas.addEventListener("pointerdown", (e) => { downAt = { x: e.clientX, y: e.clientY }; });
+// Drag (mouse or finger) slides along the shelf in the overview; a tap or click on a bottle opens it.
+let downAt = null, drag = null;
+canvas.addEventListener("pointerdown", (e) => {
+  downAt = { x: e.clientX, y: e.clientY };
+  if (mode === "inside" && overview) {
+    drag = { id: e.pointerId, x: e.clientX, t: performance.now() };
+    panVel = 0;
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+  }
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const now = performance.now();
+  const dx = e.clientX - drag.x;
+  const worldDx = -dx * (shelfFrame().visW / innerWidth);
+  panGoal = clampPan(panGoal + worldDx);
+  panX = panGoal;
+  const dt = Math.max(8, now - drag.t) / 1000;
+  // a flick glides on, but never more than a few screens' worth
+  const maxVel = shelfFrame().visW * 3.5;
+  panVel = THREE.MathUtils.clamp(panVel * 0.6 + (worldDx / dt) * 0.4, -maxVel, maxVel);
+  drag.x = e.clientX; drag.t = now;
+  if (Math.abs(dx) > 0) canvas.style.cursor = "grabbing";
+});
+const endDrag = (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (performance.now() - drag.t > 90) panVel = 0; // finger held still before lifting: no fling
+  drag = null;
+  canvas.style.cursor = "";
+};
+canvas.addEventListener("pointercancel", endDrag);
 canvas.addEventListener("pointerup", (e) => {
+  endDrag(e);
   if (!downAt || mode !== "inside") return;
   const moved = Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y);
   downAt = null;
-  if (moved > 6) return;
+  if (moved > (e.pointerType === "mouse" ? 6 : 12)) return;
   const i = pickAt(e.clientX, e.clientY);
-  if (i >= 0) emit("aihaa:pick", { index: i });
+  if (i >= 0) { panVel = 0; emit("aihaa:pick", { index: i }); }
 });
+// mouse wheel and trackpad slide the shelf too
+addEventListener("wheel", (e) => {
+  if (mode !== "inside" || !overview || e.target !== canvas) return;
+  const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+  panVel = 0;
+  panGoal = clampPan(panGoal + d * (shelfFrame().visW / innerWidth) * 0.9);
+}, { passive: true });
 
 const mouse = new THREE.Vector2(), mouseL = new THREE.Vector2();
 let hoverQueued = null;
@@ -942,7 +1013,8 @@ function captureEnvironment() {
 let lastT = performance.now();
 let frames = 0, fpsT0 = performance.now(), downgraded = false;
 const focusPoint = new THREE.Vector3();
-let hovered = -1;
+let hovered = -1, hoverShown = false, shelfAt = "";
+const hoverPt = new THREE.Vector3();
 
 function frame(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000);
@@ -960,10 +1032,20 @@ function frame(now) {
     goalTarget.copy(camTarget);
     if (raw >= 1) { const done = tween.onDone; tween = null; done?.(); }
   } else {
+    if (mode === "inside" && overview) {
+      // the shelf keeps gliding after a fling, then settles
+      if (!drag && Math.abs(panVel) > 0.001) {
+        panGoal = clampPan(panGoal + panVel * dt);
+        panVel *= Math.exp(-dt * 3.2);
+      }
+      panX += (panGoal - panX) * (1 - Math.exp(-dt * (drag ? 30 : 9)));
+    }
     const view = mode === "inside" ? insideView() : outsideView();
     goalPos.copy(view.pos);
     goalTarget.copy(view.target);
-    const k = 1 - Math.exp(-dt * (reduceMotion ? 20 : 3.2));
+    // zooming in or out is slow and smooth; sliding along the shelf follows the finger closely
+    const zooming = now - zoomAt < 1400;
+    const k = 1 - Math.exp(-dt * (reduceMotion ? 20 : mode === "inside" && overview && !zooming ? 14 : 3.2));
     camPos.lerp(goalPos, k);
     camTarget.lerp(goalTarget, k);
   }
@@ -973,13 +1055,30 @@ function frame(now) {
   camera.lookAt(camTarget.x + mouseL.x * 0.02 * sway, camTarget.y - mouseL.y * 0.015 * sway, camTarget.z);
 
   // Hover cursor over products
-  if (hoverQueued && mode === "inside") {
+  if (hoverQueued && mode === "inside" && !drag) {
     hovered = pickAt(hoverQueued.x, hoverQueued.y);
-    canvas.style.cursor = hovered >= 0 ? "pointer" : "";
+    canvas.style.cursor = hovered >= 0 ? "pointer" : overview ? "grab" : "";
     hoverQueued = null;
-  } else if (mode !== "inside" && hovered !== -1) {
+  } else if ((mode !== "inside" || drag) && hovered !== -1) {
     hovered = -1;
-    canvas.style.cursor = "";
+    canvas.style.cursor = drag ? "grabbing" : "";
+  }
+  // a name label follows the bottle under the mouse in the overview
+  if (hovered >= 0 && overview && mode === "inside") {
+    const s = SLOTS[hovered], d = displays[hovered];
+    hoverPt.set(s.x, s.y + d.h * (1 + 0.06) + 0.06, s.z).project(camera);
+    emit("aihaa:hover", { index: hovered, x: (hoverPt.x + 1) / 2 * innerWidth, y: (1 - hoverPt.y) / 2 * innerHeight });
+    hoverShown = true;
+  } else if (hoverShown) {
+    emit("aihaa:hover", { index: -1 });
+    hoverShown = false;
+  }
+  // which section is in front of us, for the section chips
+  if (mode === "inside" && overview) {
+    let best = 0, bd = Infinity;
+    SLOTS.forEach((s, k) => { const dd = Math.abs(s.x - panX); if (dd < bd) { bd = dd; best = k; } });
+    const sec = PRODUCTS[best]?.section;
+    if (sec && sec !== shelfAt) { shelfAt = sec; emit("aihaa:shelfat", { section: sec }); }
   }
 
   // Doors
@@ -989,7 +1088,7 @@ function frame(now) {
   // Shelf: the selected product slides out, grows and turns gently; the rest wait in the shade
   const inside = mode === "inside" || mode === "entering";
   displays.forEach((d, i) => {
-    const goal = inside && !overview && i === current ? 1 : 0;
+    const goal = inside && (overview ? (i === hovered ? 0.3 : 0) : i === current ? 1 : 0);
     d.lift += (goal - d.lift) * (1 - Math.exp(-dt * 3.4));
     const l = d.lift;
     const e = l * l * (3 - 2 * l);
@@ -1010,7 +1109,9 @@ function frame(now) {
   winItem.mesh.rotation.y = reduceMotion ? 0 : Math.sin(t * 0.5) * 0.22;
 
   // Key light glides to the selection
-  liftedCenter(current, keyTarget);
+  if (overview && mode === "inside") {
+    if (hovered >= 0) liftedCenter(hovered, keyTarget); else keyTarget.set(panX, (WALL_Y0 + WALL_Y1) / 2, PROD_Z);
+  } else liftedCenter(current, keyTarget);
   keyPos.set(keyTarget.x + 0.35, keyTarget.y + 1.5, keyTarget.z + 1.1);
   const kk = 1 - Math.exp(-dt * 4);
   key.position.lerp(keyPos, kk);
@@ -1034,11 +1135,11 @@ function frame(now) {
 
   // Depth of field: focus on the selected product inside, the door outside
   if (mode === "outside" || mode === "leaving") focusPoint.set(0, 1.6, FACADE_Z + FACADE_DEPTH);
-  else if (overview) focusPoint.copy(wallCenter);
+  else if (overview) focusPoint.set(panX, (WALL_Y0 + WALL_Y1) / 2, PROD_Z);
   else liftedCenter(current, focusPoint);
   const u = bokeh.uniforms;
   u.focus.value += (camera.position.distanceTo(focusPoint) - u.focus.value) * (1 - Math.exp(-dt * 6));
-  const apGoal = mode === "inside" ? (overview ? 0.003 : 0.011) : mode === "entering" ? 0.004 : 0.0025;
+  const apGoal = mode === "inside" ? (overview ? 0.0035 : 0.011) : mode === "entering" ? 0.004 : 0.0025;
   u.aperture.value += (apGoal - u.aperture.value) * (1 - Math.exp(-dt * 2));
 
   composer.render(dt);

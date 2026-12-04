@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;600;700&family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/store.css?v=3">
+  <link rel="stylesheet" href="css/store.css?v=4">
   <script type="importmap">
     {
       "imports": {
@@ -55,7 +55,16 @@
     </div>
   </section>
 
-  <!-- The whole shelf at a glance: pick a fragrance here and the camera zooms in on it -->
+  <!-- Shelf overview: slide along the wall, tap a bottle to zoom in on it -->
+  <div class="shelfui" id="shelfui">
+    <div class="peek" id="peek" aria-hidden="true"><span id="peekBrand"></span><b id="peekName"></b><em id="peekPrice"></em></div>
+    <div class="shelfbar">
+      <p class="shelfbar__hint" id="shelfHint"><span class="only-touch">Swipe along the shelf · tap a bottle</span><span class="only-mouse">Drag or scroll along the shelf · click a bottle</span></p>
+      <div class="shelfbar__chips" id="shelfSections" role="tablist" aria-label="Shelf sections"></div>
+    </div>
+  </div>
+
+  <!-- Without 3D, the whole shelf as a gallery -->
   <section class="gallery" id="gallery" aria-label="All fragrances" aria-hidden="true">
     <header class="gallery__head">
       <div class="gallery__titles">
@@ -76,7 +85,7 @@
 
   <!-- One fragrance up close -->
   <div class="shop" id="shop">
-    <button class="back" id="backBtn"><b aria-hidden="true">←</b><span>All fragrances</span></button>
+    <button class="back" id="backBtn"><b aria-hidden="true">←</b><span>Back to the shelf</span></button>
 
     <div class="pview" id="pview">
       <div class="pinfo" aria-live="polite">
@@ -109,7 +118,7 @@
 
       <div class="hint" id="hint">
         <span><kbd>←</kbd><kbd>→</kbd> next fragrance</span>
-        <span><kbd>Esc</kbd> back to all</span>
+        <span><kbd>Esc</kbd> back to the shelf</span>
       </div>
     </div>
   </div>
@@ -140,7 +149,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="js/catalog.js"></script>
-  <script src="js/store.js?v=3"></script>
-  <script type="module" src="js/world.js?v=3"></script>
+  <script src="js/store.js?v=4"></script>
+  <script type="module" src="js/world.js?v=4"></script>
 </body>
 </html>
