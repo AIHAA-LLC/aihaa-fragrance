@@ -530,7 +530,7 @@ const islandLed = new THREE.Mesh(new THREE.BoxGeometry(ISLAND.w - 0.2, 0.01, 0.0
 islandLed.position.set(ISLAND.x, 0.05, ISLAND.z + ISLAND.d / 2 - 0.05);
 interior.add(islandLed);
 const byId = (frag) => Math.max(0, PRODUCTS.findIndex((p) => p.id.includes(frag)));
-const FEATURED = [byId("eros-flame"), byId("la-vie-est-belle"), byId("hawas-ice")].filter((v, k, a) => a.indexOf(v) === k);
+const FEATURED = [byId("club-de-nuit"), byId("eros-flame"), byId("ekhtiari")].filter((v, k, a) => a.indexOf(v) === k);
 const featured = FEATURED.map((idx, k) => {
   const { mesh, mat } = makeCutout(idx, 0.6, 0.44);
   mat.color.setScalar(0.92);
@@ -648,7 +648,7 @@ const winPlinth = new THREE.Mesh(new RoundedBoxGeometry(0.75, 1.0, 0.5, 4, 0.02)
 winPlinth.position.set(winX, 0.5, FACADE_Z - 0.5);
 winPlinth.castShadow = winPlinth.receiveShadow = true;
 exterior.add(winPlinth);
-const WIN_PICK = byId("la-vie-est-belle-eau-de-parfum");
+const WIN_PICK = byId("diannah");
 const winItem = makeCutout(WIN_PICK, 0.78, 0.78);
 winItem.mat.color.setScalar(0.95);
 winItem.mesh.position.set(winX, 1.0, FACADE_Z - 0.5);
@@ -681,7 +681,7 @@ function posterCanvas() {
   g.addColorStop(1, "#07070a");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 600, 900);
-  const picks = [byId("hawas-ice"), byId("la-vie-est-belle-intensement"), byId("stronger-with-you")];
+  const picks = [byId("qahir"), byId("eros-flame"), byId("mango-ice")];
   const spots = [[150, 520, 300], [300, 470, 360], [450, 520, 300]];
   picks.forEach((idx, k) => {
     const [cx, by, mh] = spots[k];

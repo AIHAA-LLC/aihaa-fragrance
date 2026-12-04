@@ -29,7 +29,7 @@ The catalogue is generated from the Shopify store's public product feed:
 2. Run `python tools/build_catalog.py` (needs Pillow and NumPy).
 
 It writes `js/catalog.js` and the cut-out photos in `assets/products/`.
-Only fragrances with a photo and a price are put on the shelf.
+Only fragrances with a photo, a price and stock in `data/stock.json` (units at the Doral location in Shopify) are put on the shelf. Update the counts there and re-run the build when stock changes.
 
 ## Note on checkout
 

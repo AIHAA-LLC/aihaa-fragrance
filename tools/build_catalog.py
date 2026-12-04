@@ -1,10 +1,11 @@
 """Build the boutique catalog from KALITY's Shopify product feed.
 
-Reads data/shopify-products.json and data/raw-photos/, writes:
+Reads data/shopify-products.json, data/stock.json and data/raw-photos/, writes:
   assets/products/<handle>.webp  product photo cut out of its white background
   js/catalog.js                  window.AIHAA_CATALOG = {...}
 
-Re-run after refreshing the feed:
+Only products with stock in data/stock.json go on the shelf.
+Re-run after refreshing the feed or the stock counts:
   python tools/build_catalog.py
 """
 import html
@@ -18,6 +19,7 @@ from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 FEED = ROOT / "data" / "shopify-products.json"
+STOCK = ROOT / "data" / "stock.json"
 RAW = ROOT / "data" / "raw-photos"
 OUT_IMG = ROOT / "assets" / "products"
 OUT_JS = ROOT / "js" / "catalog.js"
@@ -237,6 +239,7 @@ def cutout(src: Path, dst: Path):
 
 def main():
     feed = json.loads(FEED.read_text(encoding="utf-8"))["products"]
+    stock = json.loads(STOCK.read_text(encoding="utf-8"))["stock"]
     OUT_IMG.mkdir(parents=True, exist_ok=True)
     items, skipped = [], []
     for p in feed:
@@ -245,6 +248,9 @@ def main():
         if not cur or not p["images"]:
             continue
         match, brand, name, gender, condition = cur
+        if stock.get(p["handle"], 0) <= 0:
+            skipped.append(f"{title} (no stock)")
+            continue
         v = p["variants"][0]
         price = float(v["price"])
         if price <= 0:
@@ -265,6 +271,7 @@ def main():
             "gender": gender,
             "condition": condition,
             "price": price,
+            "stock": stock[p["handle"]],
             "compareAt": float(v["compare_at_price"]) if v.get("compare_at_price") else None,
             "notes": notes,
             "blurb": blurb_of(d, title, notes),
