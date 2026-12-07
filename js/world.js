@@ -209,21 +209,55 @@ const M = {
    Product photos (cut-outs on transparent backgrounds)
    ====================================================================== */
 
+/* Only the photos seen from the street (poster, window, the island through the door) hold up the
+   loader. The shelf's photos load once the street is on screen, or as soon as someone walks in.
+   Every product gets its texture now, with a blank 1px image, so the shaders compiled at boot
+   already have a map: when a photo arrives only its pixels are uploaded, nothing recompiles. */
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
-const loader = new THREE.TextureLoader();
+const byId = (frag) => Math.max(0, PRODUCTS.findIndex((p) => p.id.includes(frag)));
+const POSTER_PICKS = [byId("qahir"), byId("eros-flame"), byId("mango-ice")];
+const WIN_PICK = byId("diannah");
+const FEATURED = [byId("club-de-nuit"), byId("eros-flame"), byId("ekhtiari")].filter((v, k, a) => a.indexOf(v) === k);
+
+function swatch(color = "transparent") {
+  const c = document.createElement("canvas");
+  c.width = c.height = 1;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, 1, 1);
+  return c;
+}
+const PHOTOS = PRODUCTS.map(() => {
+  const t = new THREE.Texture(swatch());
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = maxAniso;
+  t.needsUpdate = true;
+  return t;
+});
+const photoLoads = [];
+function loadPhoto(i, priority = "low") {
+  if (photoLoads[i]) return photoLoads[i];
+  const img = new Image();
+  img.decoding = "async";
+  img.fetchPriority = priority;
+  img.src = PRODUCTS[i].image;
+  // decode() keeps the image decoding off the main thread; a missing photo becomes a card in the product's colour
+  return (photoLoads[i] = img.decode().then(() => img, () => (img.naturalWidth ? img : swatch(PRODUCTS[i].color || "#d9cbb8"))).then((image) => {
+    const t = PHOTOS[i];
+    t.dispose(); // the GPU copy was sized for the placeholder
+    t.image = image;
+    t.needsUpdate = true;
+  }));
+}
+const isPhoto = (i) => PHOTOS[i]?.image instanceof HTMLImageElement;
+
+const STREET_PHOTOS = [...new Set([...POSTER_PICKS, WIN_PICK, ...FEATURED])];
 let photosDone = 0;
-const PHOTOS = await Promise.all(PRODUCTS.map((p) => new Promise((resolve) => {
-  const done = (t) => {
-    photosDone++;
-    progress(0.3 + 0.3 * (photosDone / Math.max(1, PRODUCTS.length)));
-    resolve(t);
-  };
-  loader.load(p.image, (t) => {
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = maxAniso;
-    done(t);
-  }, undefined, () => done(null));
+await Promise.all(STREET_PHOTOS.map((i) => loadPhoto(i, "high").then(() => {
+  progress(0.3 + 0.3 * (++photosDone / STREET_PHOTOS.length));
 })));
+const loadShelfPhotos = () => PRODUCTS.forEach((_, i) => loadPhoto(i));
+addEventListener("aihaa:enter", loadShelfPhotos);
 
 /* ======================================================================
    Layout: one shelf wall, a bay per section, filled column by column
@@ -485,7 +519,6 @@ function makeCutout(i, maxW, maxH) {
   const geo = new THREE.PlaneGeometry(w, h);
   geo.translate(0, h / 2, 0);
   const mat = new THREE.MeshBasicMaterial({ map: PHOTOS[i], transparent: true, alphaTest: 0.04, color: new THREE.Color(0.8, 0.8, 0.8) });
-  if (!PHOTOS[i]) mat.color.set(p.color || "#d9cbb8");
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;
   return { mesh, mat, w, h };
@@ -529,8 +562,6 @@ interior.add(island);
 const islandLed = new THREE.Mesh(new THREE.BoxGeometry(ISLAND.w - 0.2, 0.01, 0.012), M.lightWarm);
 islandLed.position.set(ISLAND.x, 0.05, ISLAND.z + ISLAND.d / 2 - 0.05);
 interior.add(islandLed);
-const byId = (frag) => Math.max(0, PRODUCTS.findIndex((p) => p.id.includes(frag)));
-const FEATURED = [byId("club-de-nuit"), byId("eros-flame"), byId("ekhtiari")].filter((v, k, a) => a.indexOf(v) === k);
 const featured = FEATURED.map((idx, k) => {
   const { mesh, mat } = makeCutout(idx, 0.6, 0.44);
   mat.color.setScalar(0.92);
@@ -648,7 +679,6 @@ const winPlinth = new THREE.Mesh(new RoundedBoxGeometry(0.75, 1.0, 0.5, 4, 0.02)
 winPlinth.position.set(winX, 0.5, FACADE_Z - 0.5);
 winPlinth.castShadow = winPlinth.receiveShadow = true;
 exterior.add(winPlinth);
-const WIN_PICK = byId("diannah");
 const winItem = makeCutout(WIN_PICK, 0.78, 0.78);
 winItem.mat.color.setScalar(0.95);
 winItem.mesh.position.set(winX, 1.0, FACADE_Z - 0.5);
@@ -681,7 +711,7 @@ function posterCanvas() {
   g.addColorStop(1, "#07070a");
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, 600, 900);
-  const picks = [byId("qahir"), byId("eros-flame"), byId("mango-ice")];
+  const picks = POSTER_PICKS;
   const spots = [[150, 520, 300], [300, 470, 360], [450, 520, 300]];
   picks.forEach((idx, k) => {
     const [cx, by, mh] = spots[k];
@@ -694,8 +724,8 @@ function posterCanvas() {
   });
   ctx.globalAlpha = 1;
   [0, 2, 1].forEach((k) => {
-    const img = PHOTOS[picks[k]]?.image;
-    if (!img) return;
+    if (!isPhoto(picks[k])) return;
+    const img = PHOTOS[picks[k]].image;
     const [cx, by, mh] = spots[k];
     const s = Math.min(mh / img.height, 190 / img.width);
     const w = img.width * s, h = img.height * s;
@@ -836,7 +866,7 @@ function shelfFrame() {
 }
 function clampPan(x) {
   const { visW } = shelfFrame();
-  const lo = WALL.x0 - 0.42 + visW / 2, hi = WALL.x1 + 0.42 - visW / 2;
+  const lo = WALL.x0 - 0.62 + visW / 2, hi = WALL.x1 + 0.62 - visW / 2; // the end bays and their frames in full
   return lo > hi ? (WALL.x0 + WALL.x1) / 2 : THREE.MathUtils.clamp(x, lo, hi);
 }
 function shelfView() {
@@ -845,15 +875,36 @@ function shelfView() {
   return { pos: V(panX, y + 0.05, PROD_Z + f.dist), target: V(panX, y - f.offY, PROD_Z) };
 }
 const insideView = () => (overview ? shelfView() : stopView(current));
+// Keyboard focus on a bottle's button (store.js): slide to it and treat it as hovered
+let kbFocus = -1;
+addEventListener("aihaa:focus", (e) => {
+  const i = e.detail?.index ?? -1;
+  kbFocus = SLOTS[i] ? i : -1;
+  if (kbFocus >= 0 && mode === "inside" && overview) { panVel = 0; panGoal = clampPan(SLOTS[kbFocus].x); }
+});
 const panStep = (dir) => { panVel = 0; panGoal = clampPan(panGoal + dir * shelfFrame().visW * 0.6); };
 addEventListener("aihaa:nudge", (e) => { if (mode === "inside" && overview) panStep(Math.sign(e.detail?.dir || 0)); });
+// Where the camera stands for a section: its first column in from the left edge. At the ends of
+// the wall the clamp can leave two sections with the same stop, so the chip last pressed wins the tie.
+const sectionPan = (sec) => clampPan(SLOTS[sec.items[0]].x - COL * 0.55 + shelfFrame().visW / 2);
+let panSection = "";
 addEventListener("aihaa:panto", (e) => {
   const s = SLOTS[e.detail?.index];
   if (!s) return;
-  // bring that section's first column in from the left edge
   panVel = 0;
-  panGoal = clampPan(s.x - COL * 0.55 + shelfFrame().visW / 2);
+  panGoal = sectionPan(s.section);
+  panSection = s.section.id;
 });
+// The section in front of the camera is the one whose stop is nearest, not the one whose bottle is
+// nearest the middle of the screen: a section of one column never reaches the middle.
+function sectionAt(x) {
+  let best = null, bd = Infinity;
+  used.forEach((sec) => {
+    const d = Math.abs(sectionPan(sec) - x) - (sec.id === panSection ? 1e-3 : 0);
+    if (d < bd) { bd = d; best = sec; }
+  });
+  return best?.id;
+}
 
 const camPos = outsideView().pos;
 const camTarget = outsideView().target;
@@ -1063,6 +1114,7 @@ function frame(now) {
     hovered = -1;
     canvas.style.cursor = drag ? "grabbing" : "";
   }
+  if (kbFocus >= 0 && mode === "inside" && overview && !drag) hovered = kbFocus;
   // a name label follows the bottle under the mouse in the overview
   if (hovered >= 0 && overview && mode === "inside") {
     const s = SLOTS[hovered], d = displays[hovered];
@@ -1075,9 +1127,7 @@ function frame(now) {
   }
   // which section is in front of us, for the section chips
   if (mode === "inside" && overview) {
-    let best = 0, bd = Infinity;
-    SLOTS.forEach((s, k) => { const dd = Math.abs(s.x - panX); if (dd < bd) { bd = dd; best = k; } });
-    const sec = PRODUCTS[best]?.section;
+    const sec = sectionAt(panGoal);
     if (sec && sec !== shelfAt) { shelfAt = sec; emit("aihaa:shelfat", { section: sec }); }
   }
 
@@ -1178,5 +1228,8 @@ function frame(now) {
     lastT = t;
     emit("aihaa:ready");
     requestAnimationFrame(frame);
+    // the street is up: fetch the shelf's photos in the background
+    if ("requestIdleCallback" in window) requestIdleCallback(loadShelfPhotos, { timeout: 1500 });
+    else setTimeout(loadShelfPhotos, 300);
   });
 })();

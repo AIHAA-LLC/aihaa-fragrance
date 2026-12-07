@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs>
+<radialGradient id="bg" cx="50%" cy="42%" r="75%"><stop offset="0" stop-color="#3a3238"/><stop offset="1" stop-color="#100d10"/></radialGradient>
+<filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>
+
+</defs>
+<rect width="200" height="200" fill="url(#bg)"/>
+
+<circle cx="100" cy="104" r="70" fill="#f5e6ee" filter="url(#glow)" opacity=".25"/>
+<g filter="url(#soft)" opacity=".95">
+<circle cx="76" cy="112" r="34" fill="#efe1e8"/><circle cx="118" cy="98" r="40" fill="#f7eef2"/><circle cx="138" cy="124" r="28" fill="#e8d6df"/><circle cx="96" cy="132" r="30" fill="#f2e6ec"/>
+</g>
+<circle cx="70" cy="64" r="4" fill="#fff" opacity=".6"/><circle cx="150" cy="64" r="3" fill="#fff" opacity=".5"/><circle cx="160" cy="160" r="5" fill="#fff" opacity=".35"/><circle cx="44" cy="150" r="3" fill="#fff" opacity=".45"/>
+</svg>

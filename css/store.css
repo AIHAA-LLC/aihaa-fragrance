@@ -6,7 +6,7 @@
   --bg: #05070c;
   --fg: #f6f1ea;
   --muted: rgba(246, 241, 234, 0.68);
-  --faint: rgba(246, 241, 234, 0.42);
+  --faint: rgba(246, 241, 234, 0.55);
   --line: rgba(246, 241, 234, 0.16);
   --glass: rgba(18, 15, 12, 0.5);
   --accent: #6ee7ff;
@@ -28,6 +28,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 :focus-visible { outline: 1px solid var(--fg); outline-offset: 4px; border-radius: 8px; }
 ::selection { background: var(--fg); color: #000; }
 [hidden] { display: none !important; }
+/* Read by screen readers, not shown */
+.sr-only {
+  position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 
 #world { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
@@ -57,7 +62,7 @@ body[data-mode="outside"] .shade, body[data-mode="loading"] .shade {
 
 .loader {
   position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--bg);
-  transition: opacity 1.2s var(--ease), visibility 0s 1.2s;
+  transition: opacity 0.6s var(--ease), visibility 0s 0.6s;
 }
 .loader.is-done { opacity: 0; visibility: hidden; }
 .loader__inner { width: min(400px, 80vw); }
@@ -180,7 +185,11 @@ body[data-mode="inside"][data-view="all"] .shelfbar { transform: translate(-50%,
   color: var(--muted); transition: background 0.35s, color 0.35s;
 }
 .shelfbar__chips button:hover { color: var(--fg); }
-.shelfbar__chips button[aria-selected="true"] { background: var(--fg); color: #0b0906; }
+.shelfbar__chips button[aria-current="true"] { background: var(--fg); color: #0b0906; }
+
+/* The shelf as buttons, for the keyboard and screen readers. They stay out of sight: a focused
+   bottle shows itself in the scene (the camera slides to it, it lifts, and its label appears). */
+.shelflist { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* the name label that follows the bottle under the mouse */
 .peek {
@@ -202,9 +211,13 @@ body[data-mode="inside"][data-view="all"] .shelfbar { transform: translate(-50%,
   padding: calc(84px + env(safe-area-inset-top)) var(--pad) calc(48px + env(safe-area-inset-bottom));
   background: linear-gradient(180deg, rgba(9, 7, 5, 0.94) 0%, rgba(9, 7, 5, 0.86) 30%, rgba(9, 7, 5, 0.9) 100%);
   opacity: 0; visibility: hidden; transition: opacity 0.6s var(--ease), visibility 0s 0.6s;
+  /* Hidden, it still covers the viewport, so its loading="lazy" photos would all load.
+     Skipping its contents keeps them from loading unless the 3D shop can't run. */
+  content-visibility: hidden;
 }
 body[data-mode="fallback"] .gallery {
   opacity: 1; visibility: visible; transition: opacity 0.9s var(--ease) 0.15s, visibility 0s;
+  content-visibility: visible;
 }
 .gallery > * { max-width: 1240px; margin-left: auto; margin-right: auto; }
 body[data-mode="fallback"] .top {
@@ -239,7 +252,7 @@ body[data-mode="fallback"] .top {
   color: var(--muted); border: 1px solid var(--line); transition: background 0.3s, color 0.3s, border-color 0.3s;
 }
 .filters button:hover { color: var(--fg); }
-.filters button[aria-selected="true"] { background: var(--fg); color: #0b0906; border-color: var(--fg); }
+.filters button[aria-pressed="true"] { background: var(--fg); color: #0b0906; border-color: var(--fg); }
 
 .gsec h3 {
   display: flex; gap: 10px; align-items: baseline; padding: 22px 0 12px;
@@ -309,6 +322,7 @@ body[data-mode="inside"][data-view="one"] .shop > * { transition-delay: 0.35s; }
   font-size: clamp(40px, 5vw, 78px); line-height: 0.98; margin: 10px 0 14px;
   text-shadow: 0 2px 30px rgba(0, 0, 0, 0.45); text-wrap: balance;
 }
+.pinfo__name:focus { outline: none; }
 .pinfo__name.is-long { font-size: clamp(32px, 3.6vw, 56px); }
 .pinfo__name.is-xlong { font-size: clamp(28px, 2.9vw, 44px); }
 .pinfo__notes { color: var(--muted); font-size: 14.5px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -433,8 +447,9 @@ body[data-mode="fallback"] #browseNav, body[data-mode="inside"] #browseNav { dis
   .hint { display: none; }
 }
 @media (max-width: 640px) {
-  .top__nav .top__link:not(#exitBtn):not(#browseNav) { display: none !important; }
-  .lg { display: none; }
+  .top__nav .top__link:not(#exitBtn):not(#browseNav):not(#conciergeNav) { display: none !important; }
+  /* the longer words drop out of sight on phones, but stay in the buttons' names */
+  .lg { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: pre; }
   .shelfbar { bottom: calc(16px + env(safe-area-inset-bottom)); gap: 10px; }
   .shelfbar__chips button { padding: 0 14px; }
 

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs>
+<radialGradient id="bg" cx="50%" cy="42%" r="75%"><stop offset="0" stop-color="#2a1a12"/><stop offset="1" stop-color="#0a0605"/></radialGradient>
+<filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>
+
+</defs>
+<rect width="200" height="200" fill="url(#bg)"/>
+
+<circle cx="100" cy="120" r="56" fill="#b0703c" filter="url(#glow)" opacity=".3"/>
+<path d="M90 100 C70 80 110 66 92 44 C84 34 92 24 100 20" stroke="#d8cbbd" stroke-width="5" fill="none" stroke-linecap="round" opacity=".55" filter="url(#soft)"/>
+<path d="M110 104 C126 86 98 72 116 52" stroke="#e8ddd0" stroke-width="3" fill="none" stroke-linecap="round" opacity=".5"/>
+<path d="M50 150 L74 118 L112 126 L100 160z" fill="#3b2216"/><path d="M74 118 L112 126 L104 132 L78 126z" fill="#6a3e26"/>
+<path d="M104 160 L120 120 L156 132 L148 164z" fill="#2e1a10"/><path d="M120 120 L156 132 L150 138 L122 128z" fill="#5a3420"/>
+<path d="M80 172 L92 150 L126 156 L118 178z" fill="#4a2a1a"/>
+<path d="M62 146 L90 128 M114 150 L140 134" stroke="#7a4a2e" stroke-width="2" opacity=".7"/>
+<circle cx="100" cy="140" r="4" fill="#ff8a3c" opacity=".9"/><circle cx="100" cy="140" r="10" fill="#ff8a3c" filter="url(#soft)" opacity=".6"/>
+</svg>

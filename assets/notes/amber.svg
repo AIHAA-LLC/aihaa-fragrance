@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs>
+<radialGradient id="bg" cx="50%" cy="42%" r="75%"><stop offset="0" stop-color="#4a2c06"/><stop offset="1" stop-color="#140b02"/></radialGradient>
+<filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>
+
+</defs>
+<rect width="200" height="200" fill="url(#bg)"/>
+
+<circle cx="100" cy="104" r="58" fill="#ffb020" filter="url(#glow)" opacity=".6"/>
+<path d="M100 44 L150 78 L140 140 L100 164 L58 140 L50 78z" fill="#e08a12"/>
+<path d="M100 44 L150 78 L100 96z" fill="#f5b53c"/><path d="M100 44 L50 78 L100 96z" fill="#ffc95c"/>
+<path d="M50 78 L58 140 L100 96z" fill="#d07a0e"/><path d="M150 78 L140 140 L100 96z" fill="#b8640a"/>
+<path d="M58 140 L100 164 L100 96z" fill="#c26e0c"/><path d="M140 140 L100 164 L100 96z" fill="#9e5408"/>
+<path d="M74 70 L92 58" stroke="#fff1c4" stroke-width="4" stroke-linecap="round" opacity=".8"/>
+<circle cx="112" cy="122" r="3" fill="#5a3004" opacity=".6"/>
+</svg>

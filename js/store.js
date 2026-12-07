@@ -8,6 +8,7 @@
   const PRODUCTS = CATALOG.products;
   const SECTIONS = CATALOG.sections.filter((s) => PRODUCTS.some((p) => p.section === s.id));
   const STORE = CATALOG.store.replace(/\/$/, "");
+  const FREE_SHIPPING_MIN = 25; // USD, KALITY's free-shipping threshold (Kaled, 12/04)
 
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -15,7 +16,25 @@
   const short = (n) => money.format(n).replace(".00", "");
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const body = document.body;
-  const setMode = (m) => { body.dataset.mode = m; };
+  // Parts of the page that are out of sight are also out of reach: no Tab stops, nothing read out
+  const setMode = (m) => {
+    body.dataset.mode = m;
+    $("#main").inert = m === "loading";
+    $(".top").inert = m === "loading";
+    $("#intro").inert = m !== "outside";
+  };
+  setMode(body.dataset.mode);
+  // While a dialog is open, everything behind it is inert, so Tab stays inside it.
+  // Live regions (the toast) stay reachable so their messages are still read out.
+  function inertOthers(keep, on) {
+    [...body.children].forEach((el) => {
+      if (el === keep || el.tagName === "SCRIPT" || el.matches("[role=status], [aria-live]")) return;
+      if (on) { el.dataset.wasInert = el.inert ? "1" : ""; el.inert = true; }
+      else if ("wasInert" in el.dataset) { el.inert = el.dataset.wasInert === "1"; delete el.dataset.wasInert; }
+    });
+  }
+  // Focus went nowhere (its element was hidden or made inert)
+  const focusLost = () => { const a = document.activeElement; return !a || a === body || !!a.closest("[inert]"); };
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const phone = matchMedia("(max-width: 640px)");
   const pad2 = (n) => String(n).padStart(2, "0");
@@ -40,10 +59,14 @@
   // If the 3D module never arrives (offline CDN, very old browser), fall back to the gallery.
   setTimeout(() => { if (!ready) failed = true; }, 20000);
 
+  let lastTick = t0;
   (function tick(now) {
-    const timeCap = Math.min(1, (now - t0) / (reduceMotion ? 200 : 1600));
+    const timeCap = Math.min(1, (now - t0) / (reduceMotion ? 150 : 600));
     const goal = failed ? 1 : Math.min(realP, ready ? 1 : 0.97) * (ready ? 1 : timeCap * 0.4 + 0.6);
-    shownP += (goal - shownP) * 0.1;
+    // eased by elapsed time, not per frame, so a slow phone isn't kept on the loader longer
+    const dt = Math.min(0.1, Math.max(0, now - lastTick) / 1000);
+    lastTick = now;
+    shownP += (goal - shownP) * (1 - Math.exp(-dt * 10));
     if ((ready || failed) && timeCap >= 1 && shownP > 0.995) shownP = 1;
     loaderBar.style.width = `${shownP * 100}%`;
     loaderCount.textContent = String(Math.floor(shownP * 100)).padStart(3, "0");
@@ -78,8 +101,13 @@
       requestAnimationFrame(reportDock);
     }
   }
-  const open = (i) => { select(i, { force: true }); setView("one"); };
-  const backToAll = () => { if (body.dataset.mode === "inside" && view === "one") setView("all"); };
+  // Zooming in takes focus to the fragrance's name; going back returns it to that bottle on the shelf
+  const open = (i) => { select(i, { force: true }); setView("one"); $("#pName").focus({ preventScroll: true }); };
+  const backToAll = () => {
+    if (body.dataset.mode !== "inside" || view !== "one") return;
+    setView("all");
+    shelfBtn(current)?.focus({ preventScroll: true });
+  };
 
   /* ---------------- Entrance ---------------- */
 
@@ -93,8 +121,29 @@
     setMode("leaving");
     dispatchEvent(new Event("aihaa:exit"));
   }
-  addEventListener("aihaa:inside", () => { setMode("inside"); setView(view); });
-  addEventListener("aihaa:outside", () => { setMode("outside"); setView("all"); });
+  // A fragrance picked outside the 3D shop (the scent concierge): walk in first, then zoom in on it
+  let pendingOpen = -1;
+  addEventListener("aihaa:open", (e) => {
+    const i = e.detail.index;
+    const mode = body.dataset.mode;
+    if (mode === "fallback") { window.open(PRODUCTS[i].url, "_blank", "noopener"); return; }
+    if (mode === "inside") { open(i); return; }
+    pendingOpen = i;
+    if (mode === "outside") enter();
+  });
+  addEventListener("aihaa:inside", () => {
+    setMode("inside");
+    if (pendingOpen >= 0) { open(pendingOpen); pendingOpen = -1; }
+    else {
+      setView(view);
+      if (focusLost()) (view === "all" ? shelfBtn(firstOnShelf) : $("#pName"))?.focus({ preventScroll: true });
+    }
+  });
+  addEventListener("aihaa:outside", () => {
+    setMode("outside");
+    setView("all");
+    if (focusLost()) $("#enterBtn").focus({ preventScroll: true });
+  });
   $("#enterBtn").addEventListener("click", enter);
   $("#exitBtn").addEventListener("click", exit);
   $("#browseNav").addEventListener("click", () => {
@@ -107,13 +156,44 @@
 
   const firstOf = (id) => PRODUCTS.findIndex((p) => p.section === id);
   $("#shelfSections").innerHTML = SECTIONS.map((s) => `
-    <button role="tab" aria-selected="false" data-section="${esc(s.id)}" title="${esc(s.title)}">${esc(s.title.split(" ")[0])}</button>`).join("");
+    <button aria-current="false" data-section="${esc(s.id)}" title="${esc(s.title)}">${esc(s.title.split(" ")[0])}</button>`).join("");
   $("#shelfSections").addEventListener("click", (e) => {
     const b = e.target.closest("[data-section]");
     if (b) emit("aihaa:panto", { index: firstOf(b.dataset.section) });
   });
+  // the chip of the section in front of the camera is marked as the current one
   addEventListener("aihaa:shelfat", (e) => {
-    $$("#shelfSections button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.section === e.detail.section)));
+    $$("#shelfSections button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.section === e.detail.section)));
+  });
+
+  /* Every bottle as a button, in the order they stand on the wall (section by section).
+     Focus slides the camera to the bottle and shows its label; Enter zooms in; the arrows move along. */
+  const shelfList = $("#shelfList");
+  shelfList.innerHTML = SECTIONS.map((s) => `
+    <h3>${esc(s.title)}</h3>
+    <ul>${PRODUCTS.map((p, i) => [p, i]).filter(([p]) => p.section === s.id).map(([p, i]) => `
+      <li><button data-index="${i}">${esc([`${p.brand} ${p.name}`, p.size, p.condition, short(p.price)].filter(Boolean).join(", "))}</button></li>`).join("")}
+    </ul>`).join("");
+  const shelfBtn = (i) => shelfList.querySelector(`[data-index="${i}"]`);
+  const shelfBtns = $$("button", shelfList);
+  const firstOnShelf = +shelfBtns[0]?.dataset.index || 0;
+  shelfList.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-index]");
+    if (b) open(+b.dataset.index);
+  });
+  // only keyboard focus moves the camera: focus that follows a click stays quiet
+  shelfList.addEventListener("focusin", (e) => {
+    const b = e.target.closest("[data-index]");
+    if (b?.matches(":focus-visible")) emit("aihaa:focus", { index: +b.dataset.index });
+  });
+  shelfList.addEventListener("focusout", () => emit("aihaa:focus", { index: -1 }));
+  shelfList.addEventListener("keydown", (e) => {
+    const k = shelfBtns.indexOf(document.activeElement);
+    const to = { ArrowRight: k + 1, ArrowDown: k + 1, ArrowLeft: k - 1, ArrowUp: k - 1, Home: 0, End: shelfBtns.length - 1 }[e.key];
+    if (to === undefined || k < 0) return;
+    e.preventDefault();
+    e.stopPropagation(); // don't also nudge the camera
+    shelfBtns[Math.max(0, Math.min(shelfBtns.length - 1, to))].focus();
   });
   // the hint fades once people have moved along the shelf
   $("#world").addEventListener("pointerdown", () => {
@@ -140,7 +220,7 @@
   /* ---------------- Gallery (only when the 3D shop can't run) ---------------- */
 
   $("#filters").innerHTML = [{ id: "all", title: "All" }, ...SECTIONS].map((s, k) => `
-    <button role="tab" aria-selected="${k === 0}" data-filter="${esc(s.id)}">${esc(s.id === "all" ? "All" : s.title.split(" ")[0])}</button>`).join("");
+    <button aria-pressed="${k === 0}" data-filter="${esc(s.id)}">${esc(s.id === "all" ? "All" : s.title.split(" ")[0])}</button>`).join("");
 
   $("#galleryBody").innerHTML = SECTIONS.map((s) => {
     const items = PRODUCTS.map((p, i) => [p, i]).filter(([p]) => p.section === s.id);
@@ -149,13 +229,14 @@
         <h3>${esc(s.title)} <span>${pad2(items.length)}</span></h3>
         <div class="ggrid">
           ${items.map(([p, i]) => `
-            <button class="card" data-index="${i}" data-q="${esc(`${p.brand} ${p.name} ${p.type ?? ""}`.toLowerCase())}" style="--c:${esc(p.color)}">
+            <a class="card" href="${esc(p.url)}" target="_blank" rel="noopener" data-index="${i}" data-q="${esc(`${p.brand} ${p.name} ${p.type ?? ""}`.toLowerCase())}" style="--c:${esc(p.color)}">
               <span class="card__img"><img src="${esc(p.image)}" alt="" loading="lazy" decoding="async"></span>
               <span class="card__brand">${esc(p.brand)}</span>
               <span class="card__name">${esc(p.name)}</span>
               <span class="card__meta">${esc(p.size)}${p.condition ? ` · ${esc(p.condition)}` : ""}</span>
-              <span class="card__price">${short(p.price)}${p.compareAt && p.compareAt > p.price ? ` <s>${short(p.compareAt)}</s>` : ""}</span>
-            </button>`).join("")}
+              <span class="card__price">${short(p.price)}${p.compareAt && p.compareAt > p.price ? ` <s><span class="sr-only">was </span>${short(p.compareAt)}</s>` : ""}</span>
+              <span class="sr-only">(opens in a new tab)</span>
+            </a>`).join("")}
         </div>
       </section>`;
   }).join("");
@@ -182,19 +263,19 @@
     const b = e.target.closest("[data-filter]");
     if (!b) return;
     filter = b.dataset.filter;
-    $$("#filters button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+    $$("#filters button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     applyFilter();
     gallery.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
   });
   $("#search").addEventListener("input", applyFilter);
   $("#search").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
 
+  // Cards are links to kality.us (the gallery is only shown without 3D); inside the 3D shop they zoom in instead
   gallery.addEventListener("click", (e) => {
     const card = e.target.closest(".card");
-    if (!card) return;
-    const i = +card.dataset.index;
-    if (body.dataset.mode === "fallback") { window.open(PRODUCTS[i].url, "_blank", "noopener"); return; }
-    if (body.dataset.mode === "inside") open(i);
+    if (!card || body.dataset.mode !== "inside") return;
+    e.preventDefault();
+    open(+card.dataset.index);
   });
   function markCurrentCard() {
     cards.forEach((c, k) => c.classList.toggle("is-current", k === current && body.dataset.mode === "inside"));
@@ -231,13 +312,19 @@
     $("#pPrice").innerHTML = p.compareAt && p.compareAt > p.price
       ? `${short(p.price)} <s>${short(p.compareAt)}</s>`
       : short(p.price);
-    $("#addBtn").setAttribute("aria-label", `Add ${p.brand} ${p.name} ${p.size}, ${short(p.price)}, to bag`);
+    // the name starts with the button's visible words, so voice control ("click Add to bag") finds it
+    $("#addBtn").setAttribute("aria-label", `Add to bag: ${[`${p.brand} ${p.name}`, p.size, short(p.price)].filter(Boolean).join(", ")}`);
     fillNotes(p);
     markCurrentCard();
     emit("aihaa:select", { index: i });
     if (view === "one") requestAnimationFrame(reportDock);
   }
-  const step = (d) => { if (body.dataset.mode === "inside" && view === "one") select(current + d); };
+  const step = (d) => {
+    if (body.dataset.mode !== "inside" || view !== "one") return;
+    select(current + d);
+    const p = PRODUCTS[current];
+    $("#pStatus").textContent = `${p.brand} ${p.name}, ${current + 1} of ${PRODUCTS.length}`;
+  };
 
   $("#prevBtn").addEventListener("click", () => step(-1));
   $("#nextBtn").addEventListener("click", () => step(1));
@@ -247,7 +334,7 @@
   // In the close-up, the wheel and a sideways swipe walk to the neighbouring fragrance
   let wheelAcc = 0, wheelLock = 0;
   addEventListener("wheel", (e) => {
-    if (body.dataset.mode !== "inside" || view !== "one" || drawerOpen() || e.target.closest(".notes, .drawer")) return;
+    if (body.dataset.mode !== "inside" || view !== "one" || drawerOpen() || body.classList.contains("cz-open") || e.target.closest(".notes, .drawer")) return;
     const now = performance.now();
     if (now < wheelLock) return;
     wheelAcc += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
@@ -318,27 +405,36 @@
     const n = keys.reduce((a, k) => a + bag[k], 0);
     const sub = keys.reduce((a, k) => a + byId(k).price * bag[k], 0);
     $("#bagCount").textContent = n;
+    $("#bagOpen").setAttribute("aria-label", `Bag, ${n} ${n === 1 ? "item" : "items"}`);
     $("#drawerCount").textContent = `(${n})`;
     $("#cartSubtotal").textContent = money.format(sub);
     $("#checkout").disabled = n === 0;
+    const left = FREE_SHIPPING_MIN - sub;
+    $("#cartShip").textContent = `${
+      n === 0 ? `Free shipping on orders of ${short(FREE_SHIPPING_MIN)} or more.`
+      : left > 0 ? `Add ${money.format(left)} more for free shipping.`
+      : "Your order ships free."
+    } Delivery time depends on your location.`;
 
-    $("#cartItems").innerHTML = n === 0
+    const items = $("#cartItems");
+    if (n) items.setAttribute("role", "list"); else items.removeAttribute("role");
+    items.innerHTML = n === 0
       ? `<div class="drawer__empty"><p>Your bag is empty.</p><button class="btn btn--ghost" data-close><span>Keep browsing</span></button></div>`
       : keys.map((k) => {
         const p = byId(k);
         const label = `${p.brand} ${p.name}`;
         return `
-        <div class="line-item">
-          <span class="thumb" style="--c:${esc(p.color)}" aria-hidden="true"><img src="${esc(p.image)}" alt=""></span>
+        <div class="line-item" role="listitem" aria-labelledby="lib-${esc(k)} lin-${esc(k)}">
+          <span class="thumb" style="--c:${esc(p.color)}" aria-hidden="true"><img src="${esc(p.image)}" alt="" loading="lazy" decoding="async"></span>
           <div>
-            <div class="line-item__brand">${esc(p.brand)}</div>
-            <div class="line-item__name">${esc(p.name)}</div>
+            <div class="line-item__brand" id="lib-${esc(k)}">${esc(p.brand)}</div>
+            <div class="line-item__name" id="lin-${esc(k)}">${esc(p.name)}</div>
             <div class="line-item__meta">${esc(p.size)} · ${esc(p.type)}${p.condition ? ` · ${esc(p.condition)}` : ""}</div>
-            <button class="line-item__remove" data-remove="${esc(k)}">Remove</button>
+            <button class="line-item__remove" data-remove="${esc(k)}" aria-describedby="lib-${esc(k)} lin-${esc(k)}">Remove</button>
           </div>
           <div class="line-item__right">
             <span class="line-item__price">${money.format(p.price * bag[k])}</span>
-            <div class="qty">
+            <div class="qty" role="group" aria-label="Quantity of ${esc(label)}">
               <button data-dec="${esc(k)}" aria-label="Decrease ${esc(label)}">−</button>
               <span>${bag[k]}</span>
               <button data-inc="${esc(k)}" aria-label="Increase ${esc(label)}">+</button>
@@ -348,43 +444,58 @@
       }).join("");
   }
 
-  function addCurrent() {
-    const p = PRODUCTS[current];
+  function addToBag(p) {
     bag[p.id] = (bag[p.id] || 0) + 1;
     save();
     renderBag();
     const c = $("#bagCount");
     c.classList.remove("is-bump"); void c.offsetWidth; c.classList.add("is-bump");
+    toast(`${p.brand} ${p.name} added to your bag`);
+  }
+  addEventListener("aihaa:add", (e) => { const p = PRODUCTS[e.detail.index]; if (p) addToBag(p); });
+
+  function addCurrent() {
+    addToBag(PRODUCTS[current]);
     const btn = $("#addBtn");
     btn.classList.add("is-added");
     btn.querySelector("span").textContent = "Added";
     setTimeout(() => { btn.classList.remove("is-added"); btn.querySelector("span").textContent = "Add to bag"; }, 1300);
-    toast(`${p.brand} ${p.name} added to your bag`);
   }
   $("#addBtn").addEventListener("click", addCurrent);
 
   const drawer = $("#drawer");
   const drawerOpen = () => drawer.classList.contains("is-open");
   let lastFocus = null;
+  // Closed, the drawer is inert (no Tab stops behind the page); open, the page behind it is.
   function openDrawer() {
     lastFocus = document.activeElement;
+    drawer.inert = false;
     drawer.classList.add("is-open");
-    drawer.setAttribute("aria-hidden", "false");
+    inertOthers(drawer, true);
     setTimeout(() => $(".drawer__close").focus(), 60);
   }
   function closeDrawer() {
     drawer.classList.remove("is-open");
-    drawer.setAttribute("aria-hidden", "true");
+    drawer.inert = true;
+    inertOthers(drawer, false);
     lastFocus?.focus?.();
   }
   $("#bagOpen").addEventListener("click", openDrawer);
   drawer.addEventListener("click", (e) => {
     const t = e.target;
     const key = (attr) => t.closest(`[${attr}]`)?.getAttribute(attr);
-    if (t.closest("[data-close]")) closeDrawer();
-    else if (key("data-inc")) { bag[key("data-inc")]++; save(); renderBag(); }
-    else if (key("data-dec")) { const k = key("data-dec"); if (--bag[k] <= 0) delete bag[k]; save(); renderBag(); }
-    else if (key("data-remove")) { delete bag[key("data-remove")]; save(); renderBag(); }
+    if (t.closest("[data-close]")) return closeDrawer();
+    let k, attr;
+    if ((k = key("data-inc"))) { attr = "data-inc"; bag[k]++; }
+    else if ((k = key("data-dec"))) { attr = "data-dec"; if (--bag[k] <= 0) delete bag[k]; }
+    else if ((k = key("data-remove"))) { attr = "data-remove"; delete bag[k]; }
+    else return;
+    save();
+    renderBag();
+    // the list was redrawn: keep focus on the same control, or the close button if its line is gone
+    const p = byId(k);
+    ($(`[${attr}="${CSS.escape(k)}"]`, drawer) ?? $(".drawer__close")).focus();
+    $("#cartStatus").textContent = bag[k] ? `${p.brand} ${p.name}: quantity ${bag[k]}` : `${p.brand} ${p.name} removed`;
   });
 
   // Shopify cart permalink: /cart/<variant>:<qty>,<variant>:<qty> fills the cart and opens checkout

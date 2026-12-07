@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs>
+<radialGradient id="bg" cx="50%" cy="42%" r="75%"><stop offset="0" stop-color="#5a4a12"/><stop offset="1" stop-color="#1a1405"/></radialGradient>
+<filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>
+
+</defs>
+<rect width="200" height="200" fill="url(#bg)"/>
+
+<circle cx="146" cy="62" r="30" fill="#f08a24"/><circle cx="138" cy="54" r="9" fill="#ffb35c" opacity=".7"/>
+<path d="M146 32 q8 -10 18 -8 q-6 10 -18 8z" fill="#6c9a3a"/>
+<circle cx="100" cy="104" r="64" fill="#ffd84a" filter="url(#glow)" opacity=".45"/>
+<circle cx="100" cy="104" r="60" fill="#f7c928"/>
+<circle cx="100" cy="104" r="53" fill="#fff3b0"/>
+<circle cx="100" cy="104" r="49" fill="#ffe266"/>
+<path d="M100 104 L150.0 104.0" stroke="#fff6c7" stroke-width="3" stroke-linecap="round"/><path d="M100 104 L140.5 133.4" stroke="#fff6c7" stroke-width="3" stroke-linecap="round"/><path d="M100 104 L115.5 151.6" stroke="#fff6c7" stroke-width="3" stroke-linecap="round"/><path d="M100 104 L84.6 151.6" stroke="#fff6c7" stroke-width="3" stroke-linecap="round"/><path d="M100 104 L59.6 133.4" stroke="#fff6c7" stroke-width="3" stroke-linecap="round"/><path d="M100 104 L50.0 104.0" stroke="#fff6c7" stroke-width="3" stroke-linecap="round"/><path d="M100 104 L59.5 74.6" stroke="#fff6c7" stroke-width="3" stroke-linecap="round"/><path d="M100 104 L84.5 56.4" stroke="#fff6c7" stroke-width="3" stroke-linecap="round"/><path d="M100 104 L115.4 56.4" stroke="#fff6c7" stroke-width="3" stroke-linecap="round"/><path d="M100 104 L140.4 74.6" stroke="#fff6c7" stroke-width="3" stroke-linecap="round"/>
+<circle cx="100" cy="104" r="6" fill="#fff6c7"/>
+</svg>

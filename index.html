@@ -9,28 +9,49 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;600;700&family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/store.css?v=7">
+  <link rel="stylesheet" href="css/store.css?v=12">
+  <link rel="stylesheet" href="css/concierge.css?v=3">
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
       }
     }
   </script>
+  <!-- Fetch the whole 3D module graph at once instead of discovering it import by import.
+       Keep this list in step with the imports in js/world.js (and the files those import). -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="modulepreload" href="js/world.js?v=11">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/geometries/RoundedBoxGeometry.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/EffectComposer.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/RenderPass.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/BokehPass.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/UnrealBloomPass.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/OutputPass.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/Pass.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/ShaderPass.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/postprocessing/MaskPass.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/CopyShader.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/BokehShader.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/OutputShader.js">
+  <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/shaders/LuminosityHighPassShader.js">
 </head>
 <body data-mode="loading">
 
   <!-- Loader -->
-  <div class="loader" id="loader" aria-hidden="true">
-    <div class="loader__inner">
+  <div class="loader" id="loader">
+    <p class="sr-only">Opening the KALITY boutique…</p>
+    <div class="loader__inner" aria-hidden="true">
       <div class="loader__brand"><span>K</span><span>A</span><span>L</span><span>I</span><span>T</span><span>Y</span></div>
       <div class="loader__bar"><span id="loaderBar"></span></div>
       <div class="loader__meta"><span>Opening the boutique</span><span id="loaderCount">000</span></div>
     </div>
   </div>
 
-  <canvas id="world" aria-label="3D KALITY boutique"></canvas>
+  <canvas id="world" role="img" aria-label="3D view of the KALITY boutique"></canvas>
   <div class="shade" aria-hidden="true"></div>
   <div class="grain" aria-hidden="true"></div>
 
@@ -39,30 +60,38 @@
     <a class="logo" href="./" aria-label="KALITY home">KALITY</a>
     <nav class="top__nav" aria-label="Store">
       <button class="top__link" id="browseNav"><span class="lg">Browse </span>all</button>
+      <button class="top__link" id="conciergeNav" data-concierge aria-haspopup="dialog">Find<span class="lg"> your</span> scent</button>
       <button class="top__link" id="exitBtn" data-only="inside">Exit<span class="lg"> to street</span></button>
     </nav>
-    <button class="bag-btn" id="bagOpen" aria-label="Open bag">Bag <span id="bagCount">0</span></button>
+    <button class="bag-btn" id="bagOpen" aria-haspopup="dialog" aria-label="Bag, 0 items">Bag <span id="bagCount">0</span></button>
   </header>
 
+  <main id="main">
+
   <!-- Street / entrance -->
-  <section class="intro" id="intro">
+  <section class="intro" id="intro" aria-labelledby="introTitle">
     <p class="intro__eyebrow">KALITY — Fragrance shop</p>
-    <h1 class="intro__title">Designer &amp; Arabian<br>fragrances, after dark.</h1>
+    <h1 class="intro__title" id="introTitle">Designer &amp; Arabian<br>fragrances, after dark.</h1>
     <p class="intro__lede"><span data-count>15</span> fragrances from Versace, Lattafa, Armaf, VÛRV and more, on the shelf. Step inside.</p>
     <div class="intro__cta">
-      <button class="btn btn--light" id="enterBtn"><span>Enter the boutique</span><b>→</b></button>
-      <span class="intro__hint">or press Enter</span>
+      <button class="btn btn--light" id="enterBtn"><span>Enter the boutique</span><b aria-hidden="true">→</b></button>
+      <button class="btn btn--ghost" data-concierge aria-haspopup="dialog"><span>Find my scent</span></button>
+      <span class="intro__hint" aria-hidden="true">or press Enter</span>
     </div>
   </section>
 
   <!-- Shelf overview: slide along the wall, tap a bottle to zoom in on it -->
-  <div class="shelfui" id="shelfui">
+  <section class="shelfui" id="shelfui" aria-labelledby="shelfTitle">
+    <h2 class="sr-only" id="shelfTitle">The shelf</h2>
+    <!-- Keyboard and screen-reader way along the shelf: each bottle as a button. Focusing one
+         slides the camera to it and shows its label above it; Enter zooms in. Arrow keys move along. -->
+    <div class="shelflist" id="shelfList"></div>
     <div class="peek" id="peek" aria-hidden="true"><span id="peekBrand"></span><b id="peekName"></b><em id="peekPrice"></em></div>
     <div class="shelfbar">
-      <p class="shelfbar__hint" id="shelfHint"><span class="only-touch">Swipe along the shelf · tap a bottle</span><span class="only-mouse">Drag or scroll along the shelf · click a bottle</span></p>
-      <div class="shelfbar__chips" id="shelfSections" role="tablist" aria-label="Shelf sections"></div>
+      <p class="shelfbar__hint" id="shelfHint" aria-hidden="true"><span class="only-touch">Swipe along the shelf · tap a bottle</span><span class="only-mouse">Drag or scroll along the shelf · click a bottle</span></p>
+      <div class="shelfbar__chips" id="shelfSections" role="group" aria-label="Go to a shelf section"></div>
     </div>
-  </div>
+  </section>
 
   <!-- Without 3D, the whole shelf as a gallery -->
   <section class="gallery" id="gallery" aria-label="All fragrances" aria-hidden="true">
@@ -77,21 +106,21 @@
         <span class="search__icon" aria-hidden="true"></span>
         <input id="search" type="search" placeholder="Search a brand or fragrance" autocomplete="off" enterkeyhint="search" aria-label="Search fragrances">
       </label>
-      <div class="filters" id="filters" role="tablist" aria-label="Sections"></div>
+      <div class="filters" id="filters" role="group" aria-label="Show a section"></div>
     </div>
     <div class="gallery__body" id="galleryBody"></div>
-    <p class="gallery__empty" id="galleryEmpty" hidden>No fragrance matches your search.</p>
+    <p class="gallery__empty" id="galleryEmpty" role="status" hidden>No fragrance matches your search.</p>
   </section>
 
   <!-- One fragrance up close -->
-  <div class="shop" id="shop">
+  <section class="shop" id="shop" aria-labelledby="pName">
     <button class="back" id="backBtn"><b aria-hidden="true">←</b><span>Back to the shelf</span></button>
 
     <div class="pview" id="pview">
-      <div class="pinfo" aria-live="polite">
-        <div class="pinfo__count"><span id="pIndex">01</span><i></i><span id="pTotal">15</span><b id="pSection">Designer houses</b></div>
+      <div class="pinfo">
+        <div class="pinfo__count"><span id="pIndex">01</span><i aria-hidden="true"></i><span class="sr-only"> of </span><span id="pTotal">15</span><b id="pSection">Designer houses</b></div>
         <p class="pinfo__code" id="pCode"></p>
-        <h2 class="pinfo__name" id="pName">Idôle Aura</h2>
+        <h2 class="pinfo__name" id="pName" tabindex="-1">Idôle Aura</h2>
         <p class="pinfo__notes"><span id="pNotes">50 ml · Eau de parfum · For her</span><em class="tag" id="pTag" hidden></em></p>
       </div>
 
@@ -106,8 +135,8 @@
         </dl>
         <p class="notes__none" id="nNone" hidden>The scent pyramid isn't listed for this one yet.</p>
         <div class="notes__meta" id="nMeta"></div>
-        <a class="notes__link" id="nLink" href="#" target="_blank" rel="noopener">View on kality.us ↗</a>
-        <button class="notes__more" id="moreBtn" aria-expanded="false">More about it</button>
+        <a class="notes__link" id="nLink" href="#" target="_blank" rel="noopener">View on kality.us <span aria-hidden="true">↗</span><span class="sr-only">(opens in a new tab)</span></a>
+        <button class="notes__more" id="moreBtn" aria-expanded="false" aria-controls="notesPanel">More about it</button>
       </aside>
 
       <div class="pbar">
@@ -116,40 +145,46 @@
         <button class="btn btn--light btn--add" id="addBtn"><span>Add to bag</span><em id="pPrice">$20</em></button>
       </div>
 
-      <div class="hint" id="hint">
+      <div class="hint" id="hint" aria-hidden="true">
         <span><kbd>←</kbd><kbd>→</kbd> next fragrance</span>
         <span><kbd>Esc</kbd> back to the shelf</span>
       </div>
     </div>
-  </div>
+    <!-- Announces the fragrance when the arrows, wheel or a swipe move to the next one -->
+    <p class="sr-only" id="pStatus" role="status"></p>
+  </section>
 
   <!-- No-WebGL fallback -->
   <div class="fallback" id="fallback" hidden>
     <p>Your browser can't display the 3D shop, so here is the full shelf. Tap a fragrance to open it on kality.us.</p>
   </div>
 
+  </main>
+
   <!-- Bag drawer -->
-  <div class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer" id="drawer" inert>
     <div class="drawer__scrim" data-close></div>
-    <aside class="drawer__panel" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <div class="drawer__panel" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
       <header class="drawer__head">
         <h2 id="drawerTitle">Your bag <span id="drawerCount">(0)</span></h2>
         <button class="drawer__close" data-close aria-label="Close bag">Close ✕</button>
       </header>
-      <p class="drawer__ship">Checkout opens on kality.us, where shipping and taxes are calculated.</p>
+      <p class="drawer__ship" id="cartShip">Free shipping on orders of $25 or more. Delivery time depends on your location.</p>
       <div class="drawer__items" id="cartItems"></div>
+      <p class="sr-only" id="cartStatus" role="status"></p>
       <footer class="drawer__foot">
         <div class="drawer__row"><span>Subtotal</span><strong id="cartSubtotal">$0.00</strong></div>
-        <p class="drawer__fine">Prices in USD.</p>
-        <button class="btn btn--light btn--block" id="checkout"><span>Checkout on Shopify</span><b>↗</b></button>
+        <p class="drawer__fine">Prices in USD. Checkout opens on kality.us, where taxes are calculated.</p>
+        <button class="btn btn--light btn--block" id="checkout"><span>Checkout on Shopify</span><b aria-hidden="true">↗</b><span class="sr-only">(opens in a new tab)</span></button>
       </footer>
-    </aside>
+    </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="js/catalog.js"></script>
-  <script src="js/store.js?v=7"></script>
-  <script type="module" src="js/world.js?v=7"></script>
+  <script src="js/store.js?v=12"></script>
+  <script src="js/concierge.js?v=3"></script>
+  <script type="module" src="js/world.js?v=11"></script>
 </body>
 </html>

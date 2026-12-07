@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs>
+<radialGradient id="bg" cx="50%" cy="42%" r="75%"><stop offset="0" stop-color="#3e2d16"/><stop offset="1" stop-color="#120c05"/></radialGradient>
+<filter id="soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>
+
+</defs>
+<rect width="200" height="200" fill="url(#bg)"/>
+
+<circle cx="100" cy="100" r="64" fill="#f3dca0" filter="url(#glow)" opacity=".3"/>
+<path d="M40 160 C70 120 110 80 168 52" stroke="#3a2412" stroke-width="10" fill="none" stroke-linecap="round"/>
+<path d="M36 146 C70 112 112 74 160 40" stroke="#4d3119" stroke-width="9" fill="none" stroke-linecap="round"/>
+<path d="M50 168 C84 132 122 100 176 74" stroke="#2e1c0d" stroke-width="9" fill="none" stroke-linecap="round"/>
+<path d="M44 150 C72 122 108 88 150 58" stroke="#7a5532" stroke-width="2" fill="none" opacity=".7"/>
+<g transform="translate(120 128)">
+<ellipse cx="0" cy="-18" rx="10" ry="20" fill="#f6eac2"/><ellipse cx="0" cy="-18" rx="10" ry="20" transform="rotate(72)" fill="#f6eac2"/><ellipse cx="0" cy="-18" rx="10" ry="20" transform="rotate(144)" fill="#f6eac2"/><ellipse cx="0" cy="-18" rx="10" ry="20" transform="rotate(216)" fill="#f6eac2"/><ellipse cx="0" cy="-18" rx="10" ry="20" transform="rotate(288)" fill="#f6eac2"/>
+<circle r="9" fill="#f2d36b"/><circle r="4" fill="#e0a83a"/></g>
+</svg>
