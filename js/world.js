@@ -214,10 +214,15 @@ const M = {
    Every product gets its texture now, with a blank 1px image, so the shaders compiled at boot
    already have a map: when a photo arrives only its pixels are uploaded, nothing recompiles. */
 const maxAniso = renderer.capabilities.getMaxAnisotropy();
-const byId = (frag) => Math.max(0, PRODUCTS.findIndex((p) => p.id.includes(frag)));
-const POSTER_PICKS = [byId("qahir"), byId("eros-flame"), byId("mango-ice")];
-const WIN_PICK = byId("diannah");
-const FEATURED = [byId("club-de-nuit"), byId("eros-flame"), byId("ekhtiari")].filter((v, k, a) => a.indexOf(v) === k);
+// The shelf follows live stock (js/stock.js), so any of these may be missing: fill up with other bottles
+const pick = (prefs, n) => {
+  const out = [...new Set(prefs.map((f) => PRODUCTS.findIndex((p) => p.id.includes(f))).filter((i) => i >= 0))];
+  for (let i = 0; out.length < n && i < PRODUCTS.length; i++) if (!out.includes(i)) out.push(i);
+  return out.slice(0, n);
+};
+const POSTER_PICKS = pick(["qahir", "eros-flame", "mango-ice", "ekhtiari"], 3);
+const WIN_PICK = pick(["diannah", "club-de-nuit", "colosseum"], 1)[0];
+const FEATURED = pick(["club-de-nuit", "eros-flame", "ekhtiari", "sheikh"], 3);
 
 function swatch(color = "transparent") {
   const c = document.createElement("canvas");

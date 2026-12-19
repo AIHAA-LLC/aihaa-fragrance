@@ -4,7 +4,8 @@ Reads data/shopify-products.json, data/stock.json and data/raw-photos/, writes:
   assets/products/<handle>.webp  product photo cut out of its white background
   js/catalog.js                  window.AIHAA_CATALOG = {...}
 
-Only products with stock in data/stock.json go on the shelf.
+Every curated product with a photo and a price is written; js/stock.js asks the store which of them
+can be bought when the page opens. data/stock.json is the fallback for when the store does not answer.
 Re-run after refreshing the feed or the stock counts:
   python tools/build_catalog.py
 """
@@ -28,7 +29,7 @@ STORE_URL = "https://kality.us"
 # Shelf sections, in wall order. Brands inside a section keep this order too.
 SECTIONS = [
     ("designer", "Designer houses", ["Lancôme", "Yves Saint Laurent", "Armani", "Ralph Lauren", "Versace", "Ariana Grande"]),
-    ("arabian", "Arabian perfumery", ["Rasasi", "Lattafa", "Armaf", "Maison Alhambra", "Al Wataniah", "Le Chameau", "Fragrance World", "Dumont", "VÛRV"]),
+    ("arabian", "Arabian perfumery", ["Rasasi", "Lattafa", "Armaf", "Maison Alhambra", "Al Wataniah", "Le Chameau", "Fragrance World", "Dumont", "VÛRV", "Nylaa"]),
     ("everyday", "Everyday favourites", ["Cuba Original", "New Brand", "NV", "L'Bel"]),
 ]
 
@@ -77,6 +78,7 @@ CURATED = [
     ("Hawas Kobra", "Rasasi", "Hawas Kobra", "him", None),
     ("Hawas Malibu", "Rasasi", "Hawas Malibu", "him", None),
     ("HAWAS ICE", "Rasasi", "Hawas Ice", "him", None),
+    ("Nylaa Premium Oriental Odyssey", "Nylaa", "Oriental Odyssey", "unisex", None),
 ]
 
 TYPES = [
@@ -248,9 +250,6 @@ def main():
         if not cur or not p["images"]:
             continue
         match, brand, name, gender, condition = cur
-        if stock.get(p["handle"], 0) <= 0:
-            skipped.append(f"{title} (no stock)")
-            continue
         v = p["variants"][0]
         price = float(v["price"])
         if price <= 0:
@@ -271,7 +270,7 @@ def main():
             "gender": gender,
             "condition": condition,
             "price": price,
-            "stock": stock[p["handle"]],
+            "stock": stock.get(p["handle"], 0),
             "compareAt": float(v["compare_at_price"]) if v.get("compare_at_price") else None,
             "notes": notes,
             "blurb": blurb_of(d, title, notes),

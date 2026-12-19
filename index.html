@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>KALITY — Fragrance Shop</title>
-  <meta name="description" content="Step inside the KALITY fragrance shop: designer and Arabian perfumes from Versace, Lattafa, Armaf, VÛRV and more, on a 3D shelf wall.">
+  <meta name="description" content="Step inside the KALITY fragrance shop: designer and Arabian perfumes in stock, on a 3D shelf wall.">
   <meta name="theme-color" content="#05070c">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,7 +22,7 @@
   <!-- Fetch the whole 3D module graph at once instead of discovering it import by import.
        Keep this list in step with the imports in js/world.js (and the files those import). -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="modulepreload" href="js/world.js?v=12">
+  <link rel="modulepreload" href="js/world.js?v=13">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/geometries/RoundedBoxGeometry.js">
@@ -72,7 +72,7 @@
   <section class="intro" id="intro" aria-labelledby="introTitle">
     <p class="intro__eyebrow">KALITY — Fragrance shop</p>
     <h1 class="intro__title" id="introTitle">Designer &amp; Arabian<br>fragrances, after dark.</h1>
-    <p class="intro__lede"><span data-count>15</span> fragrances from Versace, Lattafa, Armaf, VÛRV and more, on the shelf. Step inside.</p>
+    <p class="intro__lede"><span data-count>15</span> fragrances in stock, designer and Arabian, on the shelf. Step inside.</p>
     <div class="intro__cta">
       <button class="btn btn--light" id="enterBtn"><span>Enter the boutique</span><b aria-hidden="true">→</b></button>
       <button class="btn btn--ghost" data-concierge aria-haspopup="dialog"><span>Find my scent</span></button>
@@ -182,9 +182,8 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="js/catalog.js"></script>
-  <script src="js/store.js?v=13"></script>
-  <script src="js/concierge.js?v=4"></script>
-  <script type="module" src="js/world.js?v=12"></script>
+  <script src="js/catalog.js?v=2"></script>
+  <!-- Keeps only what the store can sell right now, then loads the shop -->
+  <script src="js/stock.js?v=1" data-load="js/store.js?v=13 js/concierge.js?v=4 module:js/world.js?v=13"></script>
 </body>
 </html>

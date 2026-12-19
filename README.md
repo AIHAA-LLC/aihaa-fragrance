@@ -5,7 +5,8 @@ catalogue sits on a lit shelf wall. Browse with the arrows, scroll, swipe or by 
 the selected product slides forward in focus. Add to the bag, and checkout opens KALITY's Shopify
 store with the cart already filled.
 
-- **42 fragrances** in three sections: Designer houses, Arabian perfumery, Everyday favourites
+- **Only what is in stock**: when the page opens, `js/stock.js` asks the store which fragrances can be bought right now and puts only those on the shelf, with today's price
+- Up to 43 fragrances in three sections: Designer houses, Arabian perfumery, Everyday favourites
 - Real names, sizes, prices, scent notes and photos from KALITY's Shopify store
 - Inside you stand back from the lit shelf wall and slide along it (drag, swipe, scroll or the section chips); tap or click a bottle and the camera zooms in on it with its notes and price
 - On devices without 3D the whole shelf is shown as a searchable gallery
@@ -30,7 +31,8 @@ The catalogue is generated from the Shopify store's public product feed:
 2. Run `python tools/build_catalog.py` (needs Pillow and NumPy).
 
 It writes `js/catalog.js` and the cut-out photos in `assets/products/`.
-Only fragrances with a photo, a price and stock in `data/stock.json` (units at the Doral location in Shopify) are put on the shelf. Update the counts there and re-run the build when stock changes.
+Every curated fragrance with a photo and a price is written to the catalogue. Which of them appear is decided live, in the visitor's browser, by `js/stock.js`: it reads `kality.us/products/<handle>.js` for each one and keeps those Shopify marks as available. If the store does not answer within 4 seconds, the shelf uses the counts in `data/stock.json` instead (units at the Doral location, read 2026-12-04).
+Re-run the build only to add or remove fragrances or to refresh notes and photos, not for stock.
 
 ## Note on checkout
 
