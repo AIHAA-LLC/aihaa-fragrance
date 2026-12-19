@@ -36,8 +36,13 @@ Re-run the build only to add or remove fragrances or to refresh notes and photos
 
 ## Note on checkout
 
-Checkout uses Shopify's cart link (`/cart/<variant>:<qty>`). It only completes when the products'
-inventory is available to the **Online Store** sales channel in Shopify.
+Since 2026-12-19 this is the kality.us homepage (theme "KALITY 3D", `shopify/`). There the bag is
+Shopify's own cart (`/cart/update.js`), so it matches the cart page and checkout. On GitHub Pages,
+checkout uses Shopify's cart link (`/cart/<variant>:<qty>`) instead.
+
+The theme loads this repo's CSS, JS and photos from GitHub Pages, so **a push to main changes the live
+homepage**: test locally first. After editing `index.html`, run `python tools/build_shopify.py` and paste
+`shopify/layout/kality-3d.liquid` into the theme's code editor.
 
 ## Files
 
