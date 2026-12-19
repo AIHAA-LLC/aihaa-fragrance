@@ -8,6 +8,9 @@
   const PRODUCTS = CATALOG.products;
   const SECTIONS = CATALOG.sections.filter((s) => PRODUCTS.some((p) => p.section === s.id));
   const STORE = CATALOG.store.replace(/\/$/, "");
+  // On kality.us itself (shopify/layout/kality-3d.liquid sets this) product pages and checkout open in this tab
+  const ON_STORE = !!window.KALITY_ON_STORE;
+  const go = (url) => (ON_STORE ? location.assign(url) : window.open(url, "_blank", "noopener"));
   const FREE_SHIPPING_MIN = 25; // USD, KALITY's free-shipping threshold (Kaled, 12/04)
 
   const $ = (s, el = document) => el.querySelector(s);
@@ -126,7 +129,7 @@
   addEventListener("aihaa:open", (e) => {
     const i = e.detail.index;
     const mode = body.dataset.mode;
-    if (mode === "fallback") { window.open(PRODUCTS[i].url, "_blank", "noopener"); return; }
+    if (mode === "fallback") { go(PRODUCTS[i].url); return; }
     if (mode === "inside") { open(i); return; }
     pendingOpen = i;
     if (mode === "outside") enter();
@@ -229,7 +232,7 @@
         <h3>${esc(s.title)} <span>${pad2(items.length)}</span></h3>
         <div class="ggrid">
           ${items.map(([p, i]) => `
-            <a class="card" href="${esc(p.url)}" target="_blank" rel="noopener" data-index="${i}" data-q="${esc(`${p.brand} ${p.name} ${p.type ?? ""}`.toLowerCase())}" style="--c:${esc(p.color)}">
+            <a class="card" href="${esc(p.url)}"${ON_STORE ? "" : ' target="_blank" rel="noopener"'} data-index="${i}" data-q="${esc(`${p.brand} ${p.name} ${p.type ?? ""}`.toLowerCase())}" style="--c:${esc(p.color)}">
               <span class="card__img"><img src="${esc(p.image)}" alt="" loading="lazy" decoding="async"></span>
               <span class="card__brand">${esc(p.brand)}</span>
               <span class="card__name">${esc(p.name)}</span>
@@ -502,7 +505,7 @@
   $("#checkout").addEventListener("click", () => {
     const lines = Object.keys(bag).map((k) => `${byId(k).variantId}:${bag[k]}`);
     if (!lines.length || !STORE) return;
-    window.open(`${STORE}/cart/${lines.join(",")}`, "_blank", "noopener");
+    go(`${STORE}/cart/${lines.join(",")}`);
   });
 
 

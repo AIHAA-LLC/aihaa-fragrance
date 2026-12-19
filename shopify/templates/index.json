@@ -1,0 +1,5 @@
+{
+  "layout": "kality-3d",
+  "sections": { "main": { "type": "kality-3d", "settings": {} } },
+  "order": ["main"]
+}

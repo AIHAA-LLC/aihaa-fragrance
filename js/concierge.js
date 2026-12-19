@@ -104,7 +104,7 @@
           <div class="cz__grid">
             ${SHOWN.map((f) => `
               <button class="cz-note" data-note="${f.id}" aria-pressed="false" style="--n:${f.color}">
-                <span class="cz-note__img"><img src="assets/notes/${f.id}.svg" alt="" loading="lazy" decoding="async"><i aria-hidden="true">✓</i></span>
+                <span class="cz-note__img"><img src="${window.KALITY_BASE ?? ""}assets/notes/${f.id}.svg" alt="" loading="lazy" decoding="async"><i aria-hidden="true">✓</i></span>
                 <span class="cz-note__label">${esc(f.label)}</span>
                 <span class="cz-note__sub">${esc(f.sub)}</span>
               </button>`).join("")}
