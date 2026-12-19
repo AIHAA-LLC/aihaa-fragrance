@@ -238,6 +238,7 @@ const photoLoads = [];
 function loadPhoto(i, priority = "low") {
   if (photoLoads[i]) return photoLoads[i];
   const img = new Image();
+  img.crossOrigin = "anonymous"; // on kality.us the photos come from GitHub Pages; WebGL needs CORS for them
   img.decoding = "async";
   img.fetchPriority = priority;
   img.src = PRODUCTS[i].image;
