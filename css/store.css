@@ -155,6 +155,14 @@ body[data-mode="outside"] .intro > :nth-child(4) { transition-delay: 0.3s; }
 .intro__lede { color: var(--muted); max-width: 36ch; margin-bottom: 28px; font-size: 16px; }
 .intro__cta { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
 .intro__hint { color: var(--faint); }
+.intro__links {
+  display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 26px;
+  font-family: var(--f-mono); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase;
+}
+.intro__links a { color: var(--faint); transition: color 0.3s; }
+.intro__links a:hover, .intro__links a:focus-visible { color: var(--fg); }
+.drawer__others { margin-top: 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.drawer__others a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- Shelf overview controls ---------- */
 

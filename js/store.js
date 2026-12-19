@@ -403,15 +403,49 @@
   Object.keys(bag).forEach((k) => { if (!byId(k) || !(bag[k] > 0)) delete bag[k]; });
   const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(bag)); } catch { /* private mode */ } };
 
+  // On kality.us the bag is Shopify's own cart: what is added here is on the cart page and at checkout,
+  // and what was added on a product page shows here. Off the store, checkout sends a cart link instead.
+  let others = 0; // items in the Shopify cart that are not on this shelf (they still go to checkout)
+  let cartSync = Promise.resolve();
+  const cartJSON = (r) => (r.ok ? r.json() : Promise.reject(r));
+  const getCart = () => fetch("/cart.js", { headers: { Accept: "application/json" } }).then(cartJSON);
+  function fromCart(cart) {
+    const next = {};
+    others = 0;
+    for (const line of cart.items) {
+      const p = PRODUCTS.find((x) => x.variantId === line.variant_id);
+      if (p) next[p.id] = (next[p.id] || 0) + line.quantity; else others += line.quantity;
+    }
+    bag = next;
+    save();
+    renderBag();
+  }
+  function pushToCart(k) {
+    if (!ON_STORE) return;
+    const p = byId(k), want = bag[k] || 0;
+    const sorry = () => toast(`Sorry, only ${bag[k] || 0} of ${p.brand} ${p.name} can be ordered right now.`);
+    cartSync = cartSync
+      .then(() => fetch("/cart/update.js", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ updates: { [p.variantId]: want } }),
+      }).then(cartJSON))
+      .then((cart) => { fromCart(cart); if ((bag[k] || 0) < want) sorry(); })
+      // refused (sold out meanwhile, or more than in stock): show what the cart really holds
+      .catch(() => getCart().then((cart) => { fromCart(cart); sorry(); }).catch(() => {}));
+  }
+  if (ON_STORE) cartSync = getCart().then(fromCart).catch(() => {});
+
   function renderBag() {
     const keys = Object.keys(bag);
     const n = keys.reduce((a, k) => a + bag[k], 0);
     const sub = keys.reduce((a, k) => a + byId(k).price * bag[k], 0);
-    $("#bagCount").textContent = n;
-    $("#bagOpen").setAttribute("aria-label", `Bag, ${n} ${n === 1 ? "item" : "items"}`);
-    $("#drawerCount").textContent = `(${n})`;
+    const all = n + others;
+    $("#bagCount").textContent = all;
+    $("#bagOpen").setAttribute("aria-label", `Bag, ${all} ${all === 1 ? "item" : "items"}`);
+    $("#drawerCount").textContent = `(${all})`;
     $("#cartSubtotal").textContent = money.format(sub);
-    $("#checkout").disabled = n === 0;
+    $("#checkout").disabled = all === 0;
     const left = FREE_SHIPPING_MIN - sub;
     $("#cartShip").textContent = `${
       n === 0 ? `Free shipping on orders of ${short(FREE_SHIPPING_MIN)} or more.`
@@ -445,12 +479,16 @@
           </div>
         </div>`;
       }).join("");
+    if (others) {
+      items.insertAdjacentHTML("beforeend", `<p class="drawer__others">Your cart also has ${others} other ${others === 1 ? "item" : "items"}, not in the subtotal above; ${others === 1 ? "it goes" : "they go"} to checkout too. <a href="/cart">See the full cart</a></p>`);
+    }
   }
 
   function addToBag(p) {
     bag[p.id] = (bag[p.id] || 0) + 1;
     save();
     renderBag();
+    pushToCart(p.id);
     const c = $("#bagCount");
     c.classList.remove("is-bump"); void c.offsetWidth; c.classList.add("is-bump");
     toast(`${p.brand} ${p.name} added to your bag`);
@@ -495,14 +533,21 @@
     else return;
     save();
     renderBag();
+    pushToCart(k);
     // the list was redrawn: keep focus on the same control, or the close button if its line is gone
     const p = byId(k);
     ($(`[${attr}="${CSS.escape(k)}"]`, drawer) ?? $(".drawer__close")).focus();
     $("#cartStatus").textContent = bag[k] ? `${p.brand} ${p.name}: quantity ${bag[k]}` : `${p.brand} ${p.name} removed`;
   });
 
-  // Shopify cart permalink: /cart/<variant>:<qty>,<variant>:<qty> fills the cart and opens checkout
+  // On the store the cart is already filled: wait for the last change to land, then check out.
+  // Elsewhere, a Shopify cart permalink: /cart/<variant>:<qty>,<variant>:<qty> fills the cart and opens checkout
   $("#checkout").addEventListener("click", () => {
+    if (ON_STORE) {
+      $("#checkout").disabled = true;
+      cartSync.finally(() => location.assign("/checkout"));
+      return;
+    }
     const lines = Object.keys(bag).map((k) => `${byId(k).variantId}:${bag[k]}`);
     if (!lines.length || !STORE) return;
     go(`${STORE}/cart/${lines.join(",")}`);

@@ -27,12 +27,20 @@ def swap(old, new):
 html = re.sub(r'(href|src)="((?:css|js)/[^"]+)"', lambda m: f'{m[1]}="{BASE}{m[2]}"', html)
 assert not re.search(r'(href|src)="(css|js|assets)/', html)
 
-# Title and description come from the store's own settings
+# Title and description come from the store's own settings; index.html's description when the store has none
 html = re.sub(r"<title>.*?</title>",
               "<title>{{ page_title }}{% unless page_title contains shop.name %} — {{ shop.name }}{% endunless %}</title>", html)
-html = re.sub(r'<meta name="description" content="[^"]*">',
-              '{% if page_description %}<meta name="description" content="{{ page_description | escape }}">{% endif %}\n'
-              '  <link rel="canonical" href="{{ canonical_url }}">', html)
+desc = re.search(r'<meta name="description" content="([^"]*)">', html)
+html = html.replace(desc[0],
+    '{%- assign kality_desc = page_description | default: "' + desc[1] + '" -%}\n'
+    '  <meta name="description" content="{{ kality_desc | escape }}">\n'
+    '  <link rel="canonical" href="{{ canonical_url }}">\n'
+    '  <meta property="og:site_name" content="{{ shop.name }}">\n'
+    '  <meta property="og:url" content="{{ canonical_url }}">\n'
+    '  <meta property="og:title" content="{{ page_title | escape }}">\n'
+    '  <meta property="og:type" content="website">\n'
+    '  <meta property="og:description" content="{{ kality_desc | escape }}">\n'
+    '  <meta name="twitter:card" content="summary">')
 
 # Shopify's own head tags (analytics, preview bar, apps) and the flags the scripts read
 swap("</head>",
@@ -45,6 +53,9 @@ catalog_tag = re.search(r'<script src="[^"]*js/catalog\.js[^"]*"></script>', htm
 swap(catalog_tag,
      catalog_tag + "\n"
      "  <script>for (const p of window.AIHAA_CATALOG.products) p.image = window.KALITY_BASE + p.image;</script>")
+
+# Store links are relative on the store itself
+html = html.replace('href="https://kality.us/', 'href="/')
 
 # On the store these open in the same tab
 swap('<a class="logo" href="./"', '<a class="logo" href="{{ routes.root_url }}"')

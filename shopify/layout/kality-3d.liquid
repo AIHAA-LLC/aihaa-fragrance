@@ -5,13 +5,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{{ page_title }}{% unless page_title contains shop.name %} — {{ shop.name }}{% endunless %}</title>
-  {% if page_description %}<meta name="description" content="{{ page_description | escape }}">{% endif %}
+  {%- assign kality_desc = page_description | default: "Step inside the KALITY fragrance shop: designer and Arabian perfumes in stock, on a 3D shelf wall." -%}
+  <meta name="description" content="{{ kality_desc | escape }}">
   <link rel="canonical" href="{{ canonical_url }}">
+  <meta property="og:site_name" content="{{ shop.name }}">
+  <meta property="og:url" content="{{ canonical_url }}">
+  <meta property="og:title" content="{{ page_title | escape }}">
+  <meta property="og:type" content="website">
+  <meta property="og:description" content="{{ kality_desc | escape }}">
+  <meta name="twitter:card" content="summary">
   <meta name="theme-color" content="#05070c">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;600;700&family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://aihaa-llc.github.io/aihaa-fragrance/css/store.css?v=12">
+  <link rel="stylesheet" href="https://aihaa-llc.github.io/aihaa-fragrance/css/store.css?v=13">
   <link rel="stylesheet" href="https://aihaa-llc.github.io/aihaa-fragrance/css/concierge.css?v=3">
   <script type="importmap">
     {
@@ -82,6 +89,13 @@
       <button class="btn btn--ghost" data-concierge aria-haspopup="dialog"><span>Find my scent</span></button>
       <span class="intro__hint" aria-hidden="true">or press Enter</span>
     </div>
+    <nav class="intro__links" aria-label="Store information">
+      <a href="/collections/all">All products</a>
+      <a href="/pages/contact">Contact</a>
+      <a href="/policies/refund-policy">Refunds</a>
+      <a href="/policies/privacy-policy">Privacy</a>
+      <a href="/policies/terms-of-service">Terms</a>
+    </nav>
   </section>
 
   <!-- Shelf overview: slide along the wall, tap a bottle to zoom in on it -->
@@ -191,6 +205,6 @@
   <script src="https://aihaa-llc.github.io/aihaa-fragrance/js/catalog.js?v=2"></script>
   <script>for (const p of window.AIHAA_CATALOG.products) p.image = window.KALITY_BASE + p.image;</script>
   <!-- Keeps only what the store can sell right now, then loads the shop -->
-  <script src="https://aihaa-llc.github.io/aihaa-fragrance/js/stock.js?v=1" data-load="js/store.js?v=13 js/concierge.js?v=4 module:js/world.js?v=13"></script>
+  <script src="https://aihaa-llc.github.io/aihaa-fragrance/js/stock.js?v=1" data-load="js/store.js?v=14 js/concierge.js?v=4 module:js/world.js?v=13"></script>
 </body>
 </html>
