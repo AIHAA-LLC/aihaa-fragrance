@@ -236,9 +236,9 @@
               <span class="card__img"><img src="${esc(p.image)}" alt="" loading="lazy" decoding="async"></span>
               <span class="card__brand">${esc(p.brand)}</span>
               <span class="card__name">${esc(p.name)}</span>
-              <span class="card__meta">${esc(p.size)}${p.condition ? ` · ${esc(p.condition)}` : ""}</span>
+              <span class="card__meta">${esc([p.size, p.condition].filter(Boolean).join(" · "))}</span>
               <span class="card__price">${short(p.price)}${p.compareAt && p.compareAt > p.price ? ` <s><span class="sr-only">was </span>${short(p.compareAt)}</s>` : ""}</span>
-              <span class="sr-only">(opens in a new tab)</span>
+              ${ON_STORE ? "" : `<span class="sr-only">(opens in a new tab)</span>`}
             </a>`).join("")}
         </div>
       </section>`;
@@ -466,7 +466,7 @@
           <div>
             <div class="line-item__brand" id="lib-${esc(k)}">${esc(p.brand)}</div>
             <div class="line-item__name" id="lin-${esc(k)}">${esc(p.name)}</div>
-            <div class="line-item__meta">${esc(p.size)} · ${esc(p.type)}${p.condition ? ` · ${esc(p.condition)}` : ""}</div>
+            <div class="line-item__meta">${esc([p.size, p.type, p.condition].filter(Boolean).join(" · "))}</div>
             <button class="line-item__remove" data-remove="${esc(k)}" aria-describedby="lib-${esc(k)} lin-${esc(k)}">Remove</button>
           </div>
           <div class="line-item__right">

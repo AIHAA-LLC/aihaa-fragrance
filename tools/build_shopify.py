@@ -58,6 +58,8 @@ swap(catalog_tag,
 html = html.replace('href="https://kality.us/', 'href="/')
 
 # On the store these open in the same tab
+swap('Prices in USD. Checkout opens on kality.us, where taxes are calculated.',
+     'Prices in USD. Shipping and taxes are calculated at checkout.')
 swap('<a class="logo" href="./"', '<a class="logo" href="{{ routes.root_url }}"')
 swap('id="nLink" href="#" target="_blank" rel="noopener">View on kality.us <span aria-hidden="true">↗</span><span class="sr-only">(opens in a new tab)</span>',
      'id="nLink" href="#">View details <span aria-hidden="true">→</span>')
