@@ -291,8 +291,9 @@ const SHELF_T = 0.05;
 const CAB_D = 0.42;            // base cabinet depth (the bottom row stands on it)
 const PROD_Z = ROOM.zBack + 0.2;
 const PULL = 0.04;             // how far the selected product slides out (it stays on the shelf, with room for its reflection)
-const MAX_W = 0.5, MAX_H = 0.36;
-const LIFT_SCALE = 1.18;
+// bottles fill most of their shelf (0.55 clear between shelves); the selected one grows a little
+const MAX_W = 0.56, MAX_H = 0.46;
+const LIFT_SCALE = 1.08;
 const BAY_Y0 = 0.85, BAY_Y1 = 2.66;
 
 const SECTIONS = (CATALOG.sections ?? []).map((s) => ({ ...s, items: [] }));
@@ -954,8 +955,8 @@ function shelfFrame() {
   const phone = innerWidth <= 640;
   const topUI = phone ? 64 : 76, botUI = phone ? 118 : 134;
   const free = (innerHeight - topUI - botUI) / innerHeight;
-  // fit the shelves' height; on a phone also keep about two columns across so you see several bottles at once
-  let visH = Math.max((WALL_Y1 - WALL_Y0) / free, phone ? 1.35 / a : 0);
+  // fit the shelves' height; on a phone also keep two whole columns across, so you see several bottles at once
+  let visH = Math.max((WALL_Y1 - WALL_Y0) / free, phone ? 1.3 / a : 0);
   visH = Math.min(visH, 2 * 5.2 * tanH);
   const dist = visH / (2 * tanH);
   return { dist, visH, visW: visH * a, offY: visH * ((botUI - topUI) / (2 * innerHeight)) };
