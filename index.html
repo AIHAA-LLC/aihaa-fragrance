@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;600;700&family=Manrope:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/store.css?v=14">
+  <link rel="stylesheet" href="css/store.css?v=15">
   <link rel="stylesheet" href="css/concierge.css?v=3">
   <script type="importmap">
     {
@@ -22,7 +22,7 @@
   <!-- Fetch the whole 3D module graph at once instead of discovering it import by import.
        Keep this list in step with the imports in js/world.js (and the files those import). -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="modulepreload" href="js/world.js?v=14">
+  <link rel="modulepreload" href="js/world.js?v=15">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/geometries/RoundedBoxGeometry.js">
@@ -122,6 +122,8 @@
   <!-- One fragrance up close -->
   <section class="shop" id="shop" aria-labelledby="pName">
     <button class="back" id="backBtn"><b aria-hidden="true">←</b><span>Back to the shelf</span></button>
+    <!-- the photo full screen, to read the label (js/zoom.js); tapping the bottle does the same -->
+    <button class="back zoombtn" id="zoomBtn" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><circle cx="6.8" cy="6.8" r="5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.6 10.6 15 15M4.6 6.8h4.4M6.8 4.6v4.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Zoom</span></button>
 
     <div class="pview" id="pview">
       <div class="pinfo">
@@ -191,6 +193,6 @@
 
   <script src="js/catalog.js?v=3"></script>
   <!-- Keeps only what the store can sell right now, then loads the shop -->
-  <script src="js/stock.js?v=1" data-load="js/store.js?v=15 js/concierge.js?v=4 module:js/world.js?v=14"></script>
+  <script src="js/stock.js?v=1" data-load="js/store.js?v=15 js/concierge.js?v=4 js/zoom.js?v=1 module:js/world.js?v=15"></script>
 </body>
 </html>

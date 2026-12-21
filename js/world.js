@@ -1088,7 +1088,8 @@ canvas.addEventListener("pointerup", (e) => {
   downAt = null;
   if (moved > (e.pointerType === "mouse" ? 6 : 12)) return;
   const i = pickAt(e.clientX, e.clientY);
-  if (i >= 0) { panVel = 0; emit("aihaa:pick", { index: i }); }
+  if (i >= 0 && !overview && i === current) emit("aihaa:photo", { index: i });
+  else if (i >= 0) { panVel = 0; emit("aihaa:pick", { index: i }); }
 });
 // mouse wheel and trackpad slide the shelf too
 addEventListener("wheel", (e) => {

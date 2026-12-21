@@ -306,6 +306,7 @@ body[data-mode="inside"][data-view="one"] .shop > * { transition-delay: 0.35s; }
   transition: border-color 0.3s, opacity 0.8s var(--ease), transform 0.9s var(--ease);
 }
 .back b { font-weight: 400; transition: transform 0.4s var(--ease); }
+.zoombtn { left: auto; right: var(--pad); gap: 8px; padding: 11px 16px 11px 14px; }
 .back:hover { border-color: rgba(246, 241, 234, 0.45); }
 .back:hover b { transform: translateX(-3px); }
 
@@ -479,6 +480,7 @@ body[data-mode="fallback"] #browseNav, body[data-mode="inside"] #browseNav { dis
 
   /* Close-up: the bottle up top, its details in a sheet below */
   .back { top: calc(70px + env(safe-area-inset-top)); left: 12px; padding: 9px 14px 9px 12px; }
+  .zoombtn { left: auto; right: 12px; }
   body[data-mode="inside"] .shade, body[data-mode="leaving"] .shade, body[data-mode="entering"] .shade {
     background: linear-gradient(180deg, rgba(5, 5, 6, 0.55) 0%, transparent 16%);
   }
@@ -529,4 +531,39 @@ body[data-mode="fallback"] #browseNav, body[data-mode="inside"] #browseNav { dis
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; transition-delay: 0ms !important; }
+}
+
+/* ---------- Photo full screen (js/zoom.js) ---------- */
+
+.zv {
+  position: fixed; inset: 0; z-index: 90; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr);
+  background: radial-gradient(ellipse at 50% 45%, #2a2019 0%, #0d0a08 70%);
+  opacity: 0; visibility: hidden; transition: opacity 0.35s var(--ease), visibility 0s 0.35s;
+}
+.zv.is-open { opacity: 1; visibility: visible; transition: opacity 0.35s var(--ease); }
+.zv__head, .zv__foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: calc(14px + env(safe-area-inset-top)) var(--pad) 12px; position: relative; z-index: 1;
+}
+.zv__foot { padding: 12px var(--pad) calc(16px + env(safe-area-inset-bottom)); }
+.zv__title { font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zv__title span { font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin-right: 6px; }
+.zv__title b { font-family: var(--f-display); font-weight: 400; }
+.zv__close, .zv__zoom button {
+  font-family: var(--f-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+  padding: 10px 16px; border-radius: 999px; border: 1px solid var(--line); background: rgba(14, 12, 10, 0.6); flex: none;
+}
+.zv__close:hover, .zv__zoom button:hover { border-color: rgba(246, 241, 234, 0.45); }
+.zv__zoom { display: flex; gap: 8px; }
+.zv__zoom button { width: 44px; height: 44px; padding: 0; font-size: 20px; letter-spacing: 0; }
+.zv__hint { font-family: var(--f-mono); font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); }
+.zv__stage {
+  position: relative; overflow: hidden; display: grid; place-items: center; touch-action: none;
+  cursor: zoom-in; user-select: none; -webkit-user-select: none;
+}
+.zv.is-zoomed .zv__stage { cursor: grab; }
+.zv__img {
+  max-width: calc(100vw - 2 * var(--pad)); max-height: calc(100dvh - 150px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); object-fit: contain;
+  transform-origin: 50% 50%; will-change: transform; -webkit-user-drag: none;
+  filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.45));
 }
