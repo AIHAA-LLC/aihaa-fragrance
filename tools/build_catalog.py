@@ -246,6 +246,16 @@ def cutout(src: Path, dst: Path):
         rgba.save(dst, "WEBP", quality=q, alpha_quality=80, method=6)
         if dst.stat().st_size <= 90_000:
             break
+    # Phones and tablets get a lighter copy, 1024 px on the long side (js/world.js picks it on touch
+    # screens): enough for the close-up on a phone, half the download and GPU upload
+    small = dst.parent / "m" / dst.name
+    small.parent.mkdir(exist_ok=True)
+    m = rgba.copy()
+    m.thumbnail((1024, 1024), Image.LANCZOS)
+    for q in (82, 76, 70):
+        m.save(small, "WEBP", quality=q, alpha_quality=80, method=6)
+        if small.stat().st_size <= 60_000:
+            break
 
     # Accent colour: average of saturated product pixels
     small = rgba.copy()

@@ -140,3 +140,8 @@
 @media (prefers-reduced-motion: reduce) {
   .cz, .cz-note, .cz-note__img img, .cz-match { transition: none; animation: none; }
 }
+
+/* Phones and tablets: no frosted blur over the moving 3D (a full-screen blur every frame) */
+@media (hover: none) and (pointer: coarse) {
+  .concierge { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(8, 6, 5, 0.95); }
+}

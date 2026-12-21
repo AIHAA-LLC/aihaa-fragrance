@@ -254,15 +254,19 @@ function loadPhoto(i, priority = "low") {
   img.crossOrigin = "anonymous"; // on kality.us the photos come from GitHub Pages; WebGL needs CORS for them
   img.decoding = "async";
   img.fetchPriority = priority;
-  img.src = PRODUCTS[i].image;
+  img.src = TOUCH ? PRODUCTS[i].image.replace("assets/products/", "assets/products/m/") : PRODUCTS[i].image;
   // decode() keeps the image decoding off the main thread; a missing photo becomes a card in the product's colour
   return (photoLoads[i] = img.decode().then(() => img, () => (img.naturalWidth ? img : swatch(PRODUCTS[i].color || "#d9cbb8"))).then((image) => {
     const t = PHOTOS[i];
     t.dispose(); // the GPU copy was sized for the placeholder
     t.image = image;
     t.needsUpdate = true;
+    uploads.push(t);
   }));
 }
+// Photos go to the GPU one per frame as they arrive, not on the frame a bottle first comes into view
+// (which made switching fragrances stutter on phones)
+const uploads = [];
 const isPhoto = (i) => PHOTOS[i]?.image instanceof HTMLImageElement;
 
 const STREET_PHOTOS = [...new Set([...POSTER_PICKS, WIN_PICK, ...FEATURED])];
@@ -532,7 +536,9 @@ function warmLight(mat) {
   mat.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace(
       "#include <map_fragment>",
-      "#include <map_fragment>\n  diffuseColor.rgb *= mix(0.8, 1.04, smoothstep(0.0, 0.55, vMapUv.y));"
+      // a slightly finer mipmap keeps labels crisp when the bottles are small on the shelf
+      THREE.ShaderChunk.map_fragment.replace("texture2D( map, vMapUv )", "texture2D( map, vMapUv, -0.6 )") +
+        "\n  diffuseColor.rgb *= mix(0.8, 1.04, smoothstep(0.0, 0.55, vMapUv.y));"
     );
   };
   return mat;
@@ -1159,6 +1165,7 @@ let hovered = -1, hoverShown = false, shelfAt = "";
 const hoverPt = new THREE.Vector3();
 
 function frame(now) {
+  if (uploads.length) renderer.initTexture(uploads.shift());
   // a long gap (tab in the background, a stall) says nothing about the GPU: restart the frame count
   if (now - lastT > 250) { frames = 0; fpsT0 = now; }
   const dt = Math.min(0.05, (now - lastT) / 1000);
@@ -1299,7 +1306,7 @@ function frame(now) {
 
   // Shadows: every frame while the light or a bottle moves; ~20 times a second for the gentle sway of
   // the selected bottle; not at all while everything is still
-  if (moving || (swaying && now - shadowAt > 50)) {
+  if ((moving && now - shadowAt > (TOUCH ? 30 : 0)) || (swaying && now - shadowAt > 50)) {
     renderer.shadowMap.needsUpdate = true;
     shadowAt = now;
   }

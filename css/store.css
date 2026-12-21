@@ -527,6 +527,25 @@ body[data-mode="fallback"] #browseNav, body[data-mode="inside"] #browseNav { dis
   .notes__layers div { padding: 6px 0; }
 }
 
+/* Phones and tablets: a frosted blur over the moving 3D means a full-screen blur every frame, which
+   made switching fragrances stutter. Solid panels instead, a little more opaque to stay readable. */
+@media (hover: none) and (pointer: coarse) {
+  .bag-btn, .shelfbar__chips, .peek, .back, .notes, .pbar, .drawer__panel, .toast, .pview {
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .bag-btn, .back { background: rgba(14, 12, 10, 0.8); }
+  .shelfbar__chips { background: rgba(14, 12, 10, 0.84); }
+  .peek, .toast { background: rgba(16, 13, 11, 0.94); }
+  .drawer__panel { background: rgb(16, 13, 11); }
+}
+@media (hover: none) and (pointer: coarse) and (max-width: 640px) {
+  .pview { background: rgba(16, 13, 11, 0.95); }
+}
+@media (hover: none) and (pointer: coarse) and (min-width: 641px) {
+  .notes { background: rgba(14, 12, 10, 0.86); }
+  .pbar { background: rgba(14, 12, 10, 0.8); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; transition-delay: 0ms !important; }
 }
