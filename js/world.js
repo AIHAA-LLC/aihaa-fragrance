@@ -50,7 +50,7 @@ try {
 window.__aihaaWorld = true;
 document.documentElement.classList.add("webgl-ok");
 
-let pixelRatio = Math.min(devicePixelRatio, 1.5);
+let pixelRatio = Math.min(devicePixelRatio, 2);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -278,7 +278,7 @@ const SHELF_D = 0.34;
 const SHELF_T = 0.05;
 const CAB_D = 0.42;            // base cabinet depth (the bottom row stands on it)
 const PROD_Z = ROOM.zBack + 0.2;
-const PULL = 0.32;             // how far the selected product slides out
+const PULL = 0.04;             // how far the selected product slides out (it stays on the shelf, with room for its reflection)
 const MAX_W = 0.5, MAX_H = 0.36;
 const LIFT_SCALE = 1.18;
 const BAY_Y0 = 0.85, BAY_Y1 = 2.66;
@@ -518,13 +518,27 @@ function plaqueTexture(p) {
   return { t, aspect: W / H };
 }
 
+// The shelves' LEDs are warm: photos take on their colour, lit from above and a touch darker at the base
+const WARM = new THREE.Color(1.0, 0.93, 0.83);
+function warmLight(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      "#include <map_fragment>",
+      "#include <map_fragment>\n  diffuseColor.rgb *= mix(0.8, 1.04, smoothstep(0.0, 0.55, vMapUv.y));"
+    );
+  };
+  return mat;
+}
+const setGlow = (mat, g) => mat.color.copy(WARM).multiplyScalar(g);
+
 // A cut-out stands on its base at the origin of its group
 function makeCutout(i, maxW, maxH) {
   const p = PRODUCTS[i];
   const { w, h } = fitSize(p, maxW, maxH);
   const geo = new THREE.PlaneGeometry(w, h);
   geo.translate(0, h / 2, 0);
-  const mat = new THREE.MeshBasicMaterial({ map: PHOTOS[i], transparent: true, alphaTest: 0.04, color: new THREE.Color(0.8, 0.8, 0.8) });
+  const mat = warmLight(new THREE.MeshBasicMaterial({ map: PHOTOS[i], transparent: true, alphaTest: 0.04 }));
+  setGlow(mat, 0.8);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;
   return { mesh, mat, w, h };
@@ -532,6 +546,40 @@ function makeCutout(i, maxW, maxH) {
 
 const products = new THREE.Group();
 interior.add(products);
+
+// Reflection in the polished shelf top: each pixel of a strip of shelf in front of the bottle follows the
+// view ray, mirrored by the shelf, to the bottle's plane and shows that bit of the photo, faint and soft.
+const REFL_VERT = `
+  varying vec3 vW;
+  void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const REFL_FRAG = `
+  uniform sampler2D map; uniform vec3 base; uniform vec2 size; uniform float strength; uniform vec3 tint;
+  varying vec3 vW;
+  void main() {
+    vec3 d = vW - cameraPosition;
+    d.y = -d.y;
+    if (d.z > -1e-4 || vW.z <= base.z) discard;
+    vec3 q = vW + d * ((base.z - vW.z) / d.z);
+    vec2 uv = vec2((q.x - base.x) / size.x + 0.5, (q.y - base.y) / size.y);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+    vec4 c = texture2D(map, uv, 1.5);
+    float fade = (1.0 - smoothstep(0.0, 0.5, uv.y)) * (1.0 - smoothstep(0.02, 0.2, vW.z - base.z));
+    gl_FragColor = vec4(c.rgb * tint, c.a * strength * fade);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+// Soft shadow on the back panel: the photo's silhouette, heavily blurred through its smaller mip levels
+const HALO_VERT = `
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const HALO_FRAG = `
+  uniform sampler2D map; uniform float opacity; uniform vec2 grow;
+  varying vec2 vUv;
+  void main() {
+    vec2 uv = (vUv - vec2(0.5, 0.0)) * grow + vec2(0.5, 0.0);
+    float a = (uv.x < 0.0 || uv.x > 1.0 || uv.y > 1.0) ? 0.0 : texture2D(map, clamp(uv, 0.0, 1.0), 4.0).a;
+    gl_FragColor = vec4(0.0, 0.0, 0.0, a * opacity);
+  }`;
 const displays = PRODUCTS.map((p, i) => {
   const s = SLOTS[i];
   const holder = new THREE.Group();
@@ -546,6 +594,32 @@ const displays = PRODUCTS.map((p, i) => {
   blob.rotation.x = -Math.PI / 2;
   blob.position.set(s.x, s.y + 0.002, s.z + 0.01);
   products.add(blob);
+  // a tighter, darker shadow right where the base touches the shelf
+  const contact = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.92, 0.045), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.85 }));
+  contact.rotation.x = -Math.PI / 2;
+  contact.position.set(s.x, s.y + 0.003, s.z + 0.004);
+  products.add(contact);
+
+  const shelfFront = ROOM.zBack + (s.row === ROWS.length - 1 ? CAB_D : SHELF_D);
+  const reflMat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: PHOTOS[i] }, base: { value: new THREE.Vector3() }, size: { value: new THREE.Vector2() }, strength: { value: 0.3 }, tint: { value: new THREE.Color(1.0, 0.86, 0.7) } },
+    vertexShader: REFL_VERT, fragmentShader: REFL_FRAG, transparent: true, depthWrite: false,
+  });
+  const reflDepth = shelfFront - 0.006 - s.z;
+  const refl = new THREE.Mesh(new THREE.PlaneGeometry(COL, reflDepth), reflMat);
+  refl.rotation.x = -Math.PI / 2;
+  refl.position.set(s.x, s.y + 0.0015, s.z + reflDepth / 2);
+  refl.renderOrder = 1;
+  products.add(refl);
+
+  const haloMat = new THREE.ShaderMaterial({
+    uniforms: { map: { value: PHOTOS[i] }, opacity: { value: 0.42 }, grow: { value: new THREE.Vector2(1.3, 1.08) } },
+    vertexShader: HALO_VERT, fragmentShader: HALO_FRAG, transparent: true, depthWrite: false,
+  });
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.3, h * 0.95), haloMat);
+  halo.geometry.translate(0, h * 0.95 / 2, 0);
+  halo.position.set(s.x, s.y, ROOM.zBack + 0.016);
+  products.add(halo);
 
   // brand + price plaque on the shelf edge
   const frontZ = ROOM.zBack + (s.row === ROWS.length - 1 ? CAB_D : SHELF_D) + 0.002;
@@ -555,7 +629,7 @@ const displays = PRODUCTS.map((p, i) => {
   plaque.position.set(s.x, s.y - SHELF_T / 2, frontZ + 0.004);
   products.add(plaque);
 
-  return { holder, mesh, mat, blob, blobMat, plaque, plaqueMat, plaqueBase: plaque.position.clone(), plaqueOut: s.z + PULL + 0.05 - plaque.position.z, h, base: holder.position.clone(), lift: 0, phase: i * 1.7 };
+  return { holder, mesh, mat, blob, blobMat, contact, reflMat, haloMat, plaque, plaqueMat, plaqueBase: plaque.position.clone(), plaqueOut: Math.max(0.006, s.z + PULL + 0.05 - plaque.position.z), w, h, base: holder.position.clone(), lift: 0, phase: i * 1.7 };
 });
 
 /* ---------------- Centre island with three featured pieces ---------------- */
@@ -570,7 +644,7 @@ islandLed.position.set(ISLAND.x, 0.05, ISLAND.z + ISLAND.d / 2 - 0.05);
 interior.add(islandLed);
 const featured = FEATURED.map((idx, k) => {
   const { mesh, mat } = makeCutout(idx, 0.6, 0.44);
-  mat.color.setScalar(0.92);
+  setGlow(mat, 0.92);
   mesh.position.set(ISLAND.x + (k - (FEATURED.length - 1) / 2) * 0.66, ISLAND.h, ISLAND.z + (k === 1 ? -0.08 : 0.06));
   mesh.rotation.y = (k - 1) * -0.22;
   interior.add(mesh);
@@ -686,7 +760,7 @@ winPlinth.position.set(winX, 0.5, FACADE_Z - 0.5);
 winPlinth.castShadow = winPlinth.receiveShadow = true;
 exterior.add(winPlinth);
 const winItem = makeCutout(WIN_PICK, 0.78, 0.78);
-winItem.mat.color.setScalar(0.95);
+setGlow(winItem.mat, 0.95);
 winItem.mesh.position.set(winX, 1.0, FACADE_Z - 0.5);
 exterior.add(winItem.mesh);
 const winBlob = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.16), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, opacity: 0.6 }));
@@ -813,7 +887,7 @@ function outsideView() {
 function liftedCenter(i, out = new THREE.Vector3()) {
   const s = SLOTS[i] ?? SLOTS[0];
   const d = displays[i] ?? displays[0];
-  return out.set(s.x, s.y + 0.03 + (d.h * LIFT_SCALE) / 2, s.z + PULL);
+  return out.set(s.x, s.y + (d.h * LIFT_SCALE) / 2, s.z + PULL);
 }
 
 // The shop UI says whether we're looking at the whole shelf (overview) or one bottle up close,
@@ -842,8 +916,9 @@ function stopView(i) {
     const dock = dockPx || 320;
     const top = 116;
     const free = Math.max(0.25, (innerHeight - dock - top) / innerHeight);
-    const bottleH = (displays[i] ?? displays[0]).h * LIFT_SCALE;
-    dist = THREE.MathUtils.clamp(Math.max(dist, (bottleH * 1.45) / (2 * tanH * free)), 2.0, 4.2);
+    const d = displays[i] ?? displays[0];
+    const bottleH = d.h * LIFT_SCALE, bottleW = d.w * LIFT_SCALE;
+    dist = THREE.MathUtils.clamp(Math.max((bottleW * 1.3) / (2 * tanH * a), (bottleH * 1.18) / (2 * tanH * free)), 1.4, 4.2);
     offY = 2 * dist * tanH * ((dock - top) / (2 * innerHeight));
   } else {
     const visH = 2 * dist * tanH;
@@ -851,7 +926,8 @@ function stopView(i) {
     offY = visH * (a < 0.8 ? 0.13 : 0.05);
     if (a > 1.1) offX = visH * a * 0.08;
   }
-  return { pos: V(c.x + offX, c.y + 0.06, c.z + dist), target: V(c.x + offX, c.y - offY, c.z) };
+  // a little above the bottle, looking slightly down onto the shelf, so its shadow and reflection show
+  return { pos: V(c.x + offX, c.y + 0.26, c.z + dist), target: V(c.x + offX, c.y - offY, c.z) };
 }
 
 /* Overview: the camera stands back so all three shelves fit between the top bar and the section
@@ -1148,14 +1224,22 @@ function frame(now) {
     d.lift += (goal - d.lift) * (1 - Math.exp(-dt * 3.4));
     const l = d.lift;
     const e = l * l * (3 - 2 * l);
-    d.holder.position.set(d.base.x, d.base.y + e * 0.03, d.base.z + e * PULL);
+    d.holder.position.set(d.base.x, d.base.y, d.base.z + e * PULL);
     d.holder.scale.setScalar(1 + e * (LIFT_SCALE - 1));
     d.holder.rotation.y = reduceMotion ? 0 : Math.sin(t * 0.8 + d.phase) * 0.16 * e;
-    const glow = (hovered === i ? 0.1 : 0) + 0.66 + e * 0.32;
-    d.mat.color.setScalar(glow);
+    const glow = (hovered === i ? 0.1 : 0) + 0.7 + e * 0.3;
+    setGlow(d.mat, glow);
     d.blob.position.z = d.base.z + 0.01 + e * PULL;
-    d.blobMat.opacity = 0.65 - e * 0.35;
+    d.blobMat.opacity = 0.65 - e * 0.2;
     d.blob.scale.set(1 + e * 0.3, 1 + e * 0.6, 1);
+    const sc = d.holder.scale.x;
+    d.contact.position.z = d.holder.position.z + 0.004;
+    d.contact.scale.set(sc, sc, 1);
+    const ru = d.reflMat.uniforms;
+    ru.base.value.copy(d.holder.position);
+    ru.size.value.set(d.w * sc, d.h * sc);
+    ru.strength.value = 0.22 + glow * 0.14;
+    d.haloMat.uniforms.opacity.value = 0.42 * (1 - e * 0.5);
     // only the selected product's tag is at full strength, so the wall stays calm
     d.plaqueMat.opacity = 0.6 + e * 0.4;
     // the selected tag rides out with its bottle, into the sharp focal plane
@@ -1195,7 +1279,7 @@ function frame(now) {
   else liftedCenter(current, focusPoint);
   const u = bokeh.uniforms;
   u.focus.value += (camera.position.distanceTo(focusPoint) - u.focus.value) * (1 - Math.exp(-dt * 6));
-  const apGoal = mode === "inside" ? (overview ? 0.0035 : 0.011) : mode === "entering" ? 0.004 : 0.0025;
+  const apGoal = mode === "inside" ? (overview ? 0.0025 : 0.0045) : mode === "entering" ? 0.004 : 0.0025;
   u.aperture.value += (apGoal - u.aperture.value) * (1 - Math.exp(-dt * 2));
 
   composer.render(dt);
@@ -1205,11 +1289,11 @@ function frame(now) {
   if (now - fpsT0 > 2500) {
     const fps = (frames * 1000) / (now - fpsT0);
     frames = 0; fpsT0 = now;
-    if (fps < 32 && !downgraded) {
+    if (fps < 32 && pixelRatio > 1) {
       downgraded = true;
-      pixelRatio = 1;
+      pixelRatio = pixelRatio > 1.5 ? 1.5 : 1; // 2 → 1.5 → 1
       resize();
-    } else if (fps < 26 && downgraded && bokeh.enabled) {
+    } else if (fps < 26 && pixelRatio === 1 && bokeh.enabled) {
       bokeh.enabled = false;
     }
   }

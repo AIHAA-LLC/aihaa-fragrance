@@ -25,6 +25,7 @@ RAW = ROOT / "data" / "raw-photos"
 OUT_IMG = ROOT / "assets" / "products"
 OUT_JS = ROOT / "js" / "catalog.js"
 STORE_URL = "https://kality.us"
+PHOTO_VERSION = 2  # bump when the cut-outs change, so browsers fetch the new photos
 
 # Shelf sections, in wall order. Brands inside a section keep this order too.
 SECTIONS = [
@@ -165,10 +166,13 @@ def blurb_of(d, title, notes):
 
 
 def cutout(src: Path, dst: Path):
-    """Remove the white studio background (connected to the border), feather the edge, crop."""
+    """Remove the white studio background (connected to the border), feather the edge, crop.
+
+    Photos are kept up to 1600 px (never enlarged) so they stay sharp on 2x and 3x phone screens."""
     im = Image.open(src).convert("RGB")
-    im.thumbnail((900, 900))
+    im.thumbnail((1600, 1600))
     w, h = im.size
+    S = max(w, h)  # edge widths below scale with the photo
     px = im.load()
 
     def is_bg(x, y):
@@ -207,12 +211,34 @@ def cutout(src: Path, dst: Path):
     hull = rows & cols
     if (hull & ~fg).sum() < 0.12 * fg.sum():
         fg = hull
+    # Studio floors leave a pale "foot" under the product, wider than the product itself (Yara):
+    # in the lowest rows, keep only what lies within the width the product has just above them.
+    ys = np.nonzero(fg.any(1))[0]
+    if len(ys):
+        top, bot = ys[0], ys[-1]
+        ref = bot - max(3, int((bot - top) * 0.07))
+        xs = np.nonzero(fg[ref])[0]
+        if len(xs):
+            m = max(2, S // 400)
+            fg[ref + 1:bot + 1, :max(0, xs[0] - m)] = False
+            fg[ref + 1:bot + 1, xs[-1] + m + 1:] = False
     alpha = Image.fromarray((fg * 255).astype(np.uint8), "L")
-    alpha = alpha.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1.1))
-    rgba = im.copy()
+    alpha = alpha.filter(ImageFilter.MinFilter(3 if S < 1200 else 5)).filter(ImageFilter.GaussianBlur(1.1 * max(1, S / 900)))
+    # The edge pixels still carry some of the white background, which shows as a light rim on the
+    # dark shelf: give the edge band the colour of the product just inside it instead.
+    r = max(2, S // 400)
+    inner = Image.fromarray((fg * 255).astype(np.uint8), "L").filter(ImageFilter.MinFilter(2 * r + 3))
+    inner_a = np.asarray(inner, dtype=np.float32) / 255
+    rgb = np.asarray(im, dtype=np.float32)
+    num = Image.fromarray((rgb * inner_a[..., None]).astype(np.uint8), "RGB").filter(ImageFilter.GaussianBlur(r * 2))
+    den = np.asarray(inner.filter(ImageFilter.GaussianBlur(r * 2)), dtype=np.float32)[..., None] / 255
+    fill = np.asarray(num, dtype=np.float32) / np.maximum(den, 1e-3)
+    band = (inner_a < 0.5)[..., None] & (den > 0.02)
+    rgb = np.where(band, np.clip(fill, 0, 255), rgb)
+    rgba = Image.fromarray(rgb.astype(np.uint8), "RGB")
     rgba.putalpha(alpha)
     bbox = alpha.point(lambda v: 255 if v > 24 else 0).getbbox() or (0, 0, w, h)
-    pad = 6
+    pad = max(6, S // 150)
     bbox = (max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(w, bbox[2] + pad), min(h, bbox[3] + pad))
     rgba = rgba.crop(bbox)
     rgba.save(dst, "WEBP", quality=86, method=6)
@@ -274,7 +300,7 @@ def main():
             "compareAt": float(v["compare_at_price"]) if v.get("compare_at_price") else None,
             "notes": notes,
             "blurb": blurb_of(d, title, notes),
-            "image": f"assets/products/{p['handle']}.webp",
+            "image": f"assets/products/{p['handle']}.webp?v={PHOTO_VERSION}",
             "aspect": round(iw / ih, 4),
             "color": color,
             "section": section,
