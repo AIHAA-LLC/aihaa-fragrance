@@ -31,7 +31,7 @@
   <!-- Fetch the whole 3D module graph at once instead of discovering it import by import.
        Keep this list in step with the imports in js/world.js (and the files those import). -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="modulepreload" href="https://aihaa-llc.github.io/aihaa-fragrance/js/world.js?v=14">
+  <link rel="modulepreload" href="https://aihaa-llc.github.io/aihaa-fragrance/js/world.js?v=15">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js">
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/geometries/RoundedBoxGeometry.js">
@@ -202,9 +202,9 @@
 
   {{ content_for_layout }}
 
-  <script src="https://aihaa-llc.github.io/aihaa-fragrance/js/catalog.js?v=3"></script>
+  <script src="https://aihaa-llc.github.io/aihaa-fragrance/js/catalog.js?v=4"></script>
   <script>for (const p of window.AIHAA_CATALOG.products) p.image = window.KALITY_BASE + p.image;</script>
   <!-- Keeps only what the store can sell right now, then loads the shop -->
-  <script src="https://aihaa-llc.github.io/aihaa-fragrance/js/stock.js?v=1" data-load="js/store.js?v=15 js/concierge.js?v=4 module:js/world.js?v=14"></script>
+  <script src="https://aihaa-llc.github.io/aihaa-fragrance/js/stock.js?v=2" data-load="js/store.js?v=15 js/concierge.js?v=4 module:js/world.js?v=15"></script>
 </body>
 </html>

@@ -17,10 +17,9 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 const emit = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
 const progress = (p) => emit("aihaa:progress", { p });
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const CATALOG = window.AIHAA_CATALOG ?? { sections: [], products: [] };
-const PRODUCTS = CATALOG.products;
-
 // Signage and labels are drawn to canvases, so the brand fonts must be ready first.
+// They load while stock.js asks the store what's in stock (window.KALITY_SHOP).
+const shopReady = window.KALITY_SHOP;
 try {
   await Promise.race([
     Promise.all([
@@ -33,6 +32,9 @@ try {
     new Promise((r) => setTimeout(r, 2500)),
   ]);
 } catch { /* fall back to system fonts */ }
+await shopReady;
+const CATALOG = window.AIHAA_CATALOG ?? { sections: [], products: [] };
+const PRODUCTS = CATALOG.products;
 
 /* ======================================================================
    Renderer, camera, post-processing
@@ -58,6 +60,9 @@ renderer.toneMappingExposure = 0.95;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// The shadow map is redrawn only when the key light or a bottle moves (see frame())
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#05070c");
@@ -72,6 +77,9 @@ const camera = new THREE.PerspectiveCamera(34, innerWidth / innerHeight, 0.05, 8
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 const bokeh = new BokehPass(scene, camera, { focus: 6, aperture: 0.002, maxblur: 0.011 });
+// Depth of field draws the scene a second time each frame: phones and tablets go without it
+const TOUCH = matchMedia("(hover: none) and (pointer: coarse)").matches;
+if (TOUCH) bokeh.enabled = false;
 composer.addPass(bokeh);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.32, 0.55, 0.92);
 composer.addPass(bloom);
@@ -1145,11 +1153,14 @@ function captureEnvironment() {
 
 let lastT = performance.now();
 let frames = 0, fpsT0 = performance.now(), downgraded = false;
+let shadowAt = 0;
 const focusPoint = new THREE.Vector3();
 let hovered = -1, hoverShown = false, shelfAt = "";
 const hoverPt = new THREE.Vector3();
 
 function frame(now) {
+  // a long gap (tab in the background, a stall) says nothing about the GPU: restart the frame count
+  if (now - lastT > 250) { frames = 0; fpsT0 = now; }
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
   const t = now / 1000;
@@ -1219,11 +1230,14 @@ function frame(now) {
 
   // Shelf: the selected product slides out, grows and turns gently; the rest wait in the shade
   const inside = mode === "inside" || mode === "entering";
+  let moving = false, swaying = false;
   displays.forEach((d, i) => {
     const goal = inside && (overview ? (i === hovered ? 0.3 : 0) : i === current ? 1 : 0);
+    if (Math.abs(goal - d.lift) > 0.002) moving = true;
     d.lift += (goal - d.lift) * (1 - Math.exp(-dt * 3.4));
     const l = d.lift;
     const e = l * l * (3 - 2 * l);
+    if (e > 0.01 && !reduceMotion) swaying = true;
     d.holder.position.set(d.base.x, d.base.y, d.base.z + e * PULL);
     d.holder.scale.setScalar(1 + e * (LIFT_SCALE - 1));
     d.holder.rotation.y = reduceMotion ? 0 : Math.sin(t * 0.8 + d.phase) * 0.16 * e;
@@ -1254,6 +1268,7 @@ function frame(now) {
   } else liftedCenter(current, keyTarget);
   keyPos.set(keyTarget.x + 0.35, keyTarget.y + 1.5, keyTarget.z + 1.1);
   const kk = 1 - Math.exp(-dt * 4);
+  if (key.position.distanceToSquared(keyPos) > 1e-7) moving = true;
   key.position.lerp(keyPos, kk);
   key.target.position.lerp(keyTarget, kk);
   key.intensity = inside ? (overview ? 6 : 14) : 4;
@@ -1282,6 +1297,12 @@ function frame(now) {
   const apGoal = mode === "inside" ? (overview ? 0.0025 : 0.0045) : mode === "entering" ? 0.004 : 0.0025;
   u.aperture.value += (apGoal - u.aperture.value) * (1 - Math.exp(-dt * 2));
 
+  // Shadows: every frame while the light or a bottle moves; ~20 times a second for the gentle sway of
+  // the selected bottle; not at all while everything is still
+  if (moving || (swaying && now - shadowAt > 50)) {
+    renderer.shadowMap.needsUpdate = true;
+    shadowAt = now;
+  }
   composer.render(dt);
 
   // Adaptive quality: drop resolution, then depth of field, if the GPU struggles
@@ -1289,11 +1310,12 @@ function frame(now) {
   if (now - fpsT0 > 2500) {
     const fps = (frames * 1000) / (now - fpsT0);
     frames = 0; fpsT0 = now;
-    if (fps < 32 && pixelRatio > 1) {
+    // act before a phone feels slow: below ~45 frames a second, a step down every 2.5 s
+    if (fps < 45 && pixelRatio > 1) {
       downgraded = true;
       pixelRatio = pixelRatio > 1.5 ? 1.5 : 1; // 2 → 1.5 → 1
       resize();
-    } else if (fps < 26 && pixelRatio === 1 && bokeh.enabled) {
+    } else if (fps < 40 && pixelRatio === 1 && bokeh.enabled) {
       bokeh.enabled = false;
     }
   }
@@ -1316,6 +1338,8 @@ function frame(now) {
   composer.render(0);
   requestAnimationFrame((t) => {
     lastT = t;
+    frames = 0; fpsT0 = t; // count frames from the first one shown, not from the loading
+    performance.mark?.("kality-ready"); // for load-time measurements
     emit("aihaa:ready");
     requestAnimationFrame(frame);
     // the street is up: fetch the shelf's photos in the background

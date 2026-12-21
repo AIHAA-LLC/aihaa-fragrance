@@ -25,7 +25,7 @@ RAW = ROOT / "data" / "raw-photos"
 OUT_IMG = ROOT / "assets" / "products"
 OUT_JS = ROOT / "js" / "catalog.js"
 STORE_URL = "https://kality.us"
-PHOTO_VERSION = 2  # bump when the cut-outs change, so browsers fetch the new photos
+PHOTO_VERSION = 3  # bump when the cut-outs change, so browsers fetch the new photos
 
 # Shelf sections, in wall order. Brands inside a section keep this order too.
 SECTIONS = [
@@ -241,7 +241,11 @@ def cutout(src: Path, dst: Path):
     pad = max(6, S // 150)
     bbox = (max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(w, bbox[2] + pad), min(h, bbox[3] + pad))
     rgba = rgba.crop(bbox)
-    rgba.save(dst, "WEBP", quality=86, method=6)
+    # Lighter encoding with a size budget: busy textures (glitter, foil) step down in quality
+    for q in (82, 76, 70):
+        rgba.save(dst, "WEBP", quality=q, alpha_quality=80, method=6)
+        if dst.stat().st_size <= 90_000:
+            break
 
     # Accent colour: average of saturated product pixels
     small = rgba.copy()
