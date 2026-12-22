@@ -24,12 +24,16 @@ def swap(old, new):
 
 
 # Local files load from GitHub Pages
-html = re.sub(r'(href|src)="((?:css|js)/[^"]+)"', lambda m: f'{m[1]}="{BASE}{m[2]}"', html)
+html = re.sub(r'(href|src)="((?:css|js|assets)/[^"]+)"', lambda m: f'{m[1]}="{BASE}{m[2]}"', html)
 assert not re.search(r'(href|src)="(css|js|assets)/', html)
 
-# Title and description come from the store's own settings; index.html's description when the store has none
-html = re.sub(r"<title>.*?</title>",
-              "<title>{{ page_title }}{% unless page_title contains shop.name %} — {{ shop.name }}{% endunless %}</title>", html)
+# Title and description come from the store's own settings (Online Store > Preferences); index.html's when the
+# store has none (Shopify then gives just the store name as the page title)
+title = re.search(r"<title>(.*?)</title>", html)
+html = html.replace(title[0],
+    "{%- capture kality_title -%}{%- if page_title == shop.name -%}" + title[1] + "{%- else -%}{{ page_title }}"
+    "{% unless page_title contains shop.name %} — {{ shop.name }}{% endunless %}{%- endif -%}{%- endcapture -%}\n"
+    "  <title>{{ kality_title }}</title>")
 desc = re.search(r'<meta name="description" content="([^"]*)">', html)
 html = html.replace(desc[0],
     '{%- assign kality_desc = page_description | default: "' + desc[1] + '" -%}\n'
@@ -37,10 +41,14 @@ html = html.replace(desc[0],
     '  <link rel="canonical" href="{{ canonical_url }}">\n'
     '  <meta property="og:site_name" content="{{ shop.name }}">\n'
     '  <meta property="og:url" content="{{ canonical_url }}">\n'
-    '  <meta property="og:title" content="{{ page_title | escape }}">\n'
+    '  <meta property="og:title" content="{{ kality_title | escape_once }}">\n'
     '  <meta property="og:type" content="website">\n'
     '  <meta property="og:description" content="{{ kality_desc | escape }}">\n'
-    '  <meta name="twitter:card" content="summary">')
+    '  <meta property="og:image" content="' + BASE + 'assets/brand/share.jpg">\n'
+    '  <meta property="og:image:width" content="1200">\n'
+    '  <meta property="og:image:height" content="630">\n'
+    '  <meta property="og:image:alt" content="Perfume bottles on the lit shelves of the KALITY fragrance shop">\n'
+    '  <meta name="twitter:card" content="summary_large_image">')
 
 # Shopify's own head tags (analytics, preview bar, apps) and the flags the scripts read
 swap("</head>",

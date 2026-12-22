@@ -6,7 +6,7 @@ the selected product slides forward in focus. Add to the bag, and checkout opens
 store with the cart already filled.
 
 - **Only what is in stock**: when the page opens, `js/stock.js` asks the store which fragrances can be bought right now and puts only those on the shelf, with today's price
-- Up to 43 fragrances in three sections: Designer houses, Arabian perfumery, Everyday favourites
+- Up to 42 fragrances in three sections: Designer houses, Arabian perfumery, Everyday favourites
 - Real names, sizes, prices, scent notes and photos from KALITY's Shopify store
 - Inside you stand back from the lit shelf wall and slide along it (drag, swipe, scroll or the section chips); tap or click a bottle and the camera zooms in on it with its notes and price
 - On devices without 3D the whole shelf is shown as a searchable gallery
@@ -54,5 +54,6 @@ homepage**: test locally first. After editing `index.html`, run `python tools/bu
 | `js/catalog.js` | Generated product data |
 | `js/concierge.js`, `css/concierge.css` | Scent concierge: note picker and matches |
 | `assets/notes/` | Note photos for the concierge (WebP, CC0; sources in `SOURCES.md`). The older SVG drawings are no longer used |
+| `assets/brand/` | Site icons and the picture shown when the link is shared |
 | `css/store.css` | Styles |
 | `tools/build_catalog.py` | Builds the catalogue and photo cut-outs from the Shopify feed |

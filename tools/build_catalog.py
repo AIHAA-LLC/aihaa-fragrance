@@ -37,7 +37,6 @@ SECTIONS = [
 # Curated display data, matched on a distinctive part of the Shopify title.
 # (match, brand, name, gender, condition)  — size/type/price/notes come from the feed.
 CURATED = [
-    ("LBEL Bleu Night", "L'Bel", "Bleu Night", "him", None),
     ("Versace Eros Flame", "Versace", "Eros Flame", "him", None),
     ("Yara Air Freshener", "Lattafa", "Yara Air Freshener", None, None),
     ("Fierce for Men", "Cuba Original", "Fierce", "him", "Unboxed"),

@@ -1013,31 +1013,6 @@ window.AIHAA_CATALOG = {
    "section": "everyday",
    "url": "https://kality.us/products/edp-nv-mango-ice-unisex-3-3-oz",
    "title": "EDP NV MANGO ICE UNISEX 3.3 oz"
-  },
-  {
-   "id": "lbel-bleu-night-parfum-for-men-100-ml",
-   "variantId": 72345200820362,
-   "brand": "L'Bel",
-   "name": "Bleu Night",
-   "size": "100 ml",
-   "type": "Parfum",
-   "gender": "him",
-   "condition": null,
-   "price": 15.0,
-   "stock": 1,
-   "compareAt": null,
-   "notes": {
-    "top": "Aquatic notes, Pink Pepper, Ginger",
-    "heart": "Geranium, Clary Sage, Iris",
-    "base": "Tobacco, Patchouli, Vetiver, Cedar"
-   },
-   "blurb": "",
-   "image": "assets/products/lbel-bleu-night-parfum-for-men-100-ml.webp?v=3",
-   "aspect": 0.62,
-   "color": "#70baea",
-   "section": "everyday",
-   "url": "https://kality.us/products/lbel-bleu-night-parfum-for-men-100-ml",
-   "title": "LBEL Bleu Night Parfum for Men 100 ml"
   }
  ]
 };
