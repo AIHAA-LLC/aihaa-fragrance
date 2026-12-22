@@ -10,7 +10,7 @@ store with the cart already filled.
 - Real names, sizes, prices, scent notes and photos from KALITY's Shopify store
 - Inside you stand back from the lit shelf wall and slide along it (drag, swipe, scroll or the section chips); tap or click a bottle and the camera zooms in on it with its notes and price
 - On devices without 3D the whole shelf is shown as a searchable gallery
-- **Scent concierge** ("Find your scent"): the customer taps the notes they love, shown as pictures, and the matching fragrances appear as they choose, best matches first, with "See it on the shelf" and "Add to bag". Matching uses each product's listed notes (`js/concierge.js`); the note pictures are in `assets/notes/`
+- **Scent concierge** ("Find your scent"): the customer taps the notes they love, shown as pictures, and the matching fragrances appear as they choose, best matches first, with "See it on the shelf" and "Add to bag". Matching uses each product's listed notes (`js/concierge.js`); the note pictures are in `assets/notes/`. Or they type a perfume they already love ("Light Blue") and see what we have in that style: `js/perfumes.js` lists the well-known perfumes with their scent families, one per line
 
 ## Run it locally
 

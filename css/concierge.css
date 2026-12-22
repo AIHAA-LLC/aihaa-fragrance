@@ -39,6 +39,30 @@
 .cz__results { padding-right: 8px; }
 .cz__picker { padding-right: 6px; }
 
+/* "A perfume you already love" */
+.cz-like { margin-bottom: 22px; max-width: 560px; }
+.cz-like__label { display: block; font-family: var(--f-display); font-size: 15px; margin-bottom: 9px; }
+.cz-like__box { position: relative; }
+.cz-like__box input {
+  width: 100%; padding: 14px 46px 14px 18px; border-radius: 14px; font: inherit; font-size: 16px; color: var(--fg);
+  background: rgba(246, 241, 234, 0.07); border: 1px solid rgba(246, 241, 234, 0.24); transition: border-color 0.3s, background 0.3s;
+}
+.cz-like__box input::placeholder { color: var(--muted); opacity: 1; }
+.cz-like__box input:focus { outline: none; border-color: #ffd9b0; background: rgba(246, 241, 234, 0.1); }
+.cz-like__clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 42px; height: 42px; font-size: 13px; color: var(--muted); }
+.cz-like__clear:hover { color: var(--fg); }
+.cz-like__list {
+  position: absolute; z-index: 3; left: 0; right: 0; top: calc(100% + 6px); max-height: 330px; overflow-y: auto; margin: 0; padding: 6px; list-style: none;
+  background: #1b1511; border: 1px solid rgba(246, 241, 234, 0.2); border-radius: 14px; box-shadow: 0 22px 50px -14px rgba(0, 0, 0, 0.8);
+}
+.cz-like__list li { padding: 11px 12px; border-radius: 9px; font-size: 15px; cursor: pointer; }
+.cz-like__list li b { font-weight: 600; }
+.cz-like__list li span { color: var(--muted); font-size: 13.5px; margin-left: 4px; }
+.cz-like__list li em { font-style: normal; font-size: 12px; color: #ffd9b0; margin-left: 6px; }
+.cz-like__list li:hover, .cz-like__list li[aria-selected="true"] { background: rgba(255, 217, 176, 0.14); }
+.cz-like__none { font-size: 13.5px; color: #ffd9b0; margin-top: 8px; }
+.cz-like__none:empty { display: none; }
+
 /* Quick picks */
 .cz__presets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 18px; }
 .cz__presets span { font-size: 10px; color: var(--faint); margin-right: 4px; }
@@ -85,6 +109,10 @@
 .cz__picked button b { font-weight: 400; opacity: 0.7; }
 .cz__picked button:hover b { opacity: 1; }
 .cz__empty { color: var(--muted); font-size: 14px; padding: 18px 0; max-width: 34ch; }
+
+.cz__about { color: var(--muted); font-size: 13.5px; padding-top: 10px; }
+.cz__more { font-family: var(--f-display); font-size: 14px; padding-top: 20px; }
+.cz__fine { color: var(--faint); font-size: 12px; line-height: 1.5; padding: 16px 0 6px; }
 
 .cz-match {
   display: grid; grid-template-columns: 64px 1fr; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line);
