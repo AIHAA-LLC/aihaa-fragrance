@@ -220,9 +220,12 @@
           <div class="cz-like">
             <label class="cz-like__label" for="czLike">A perfume you already love</label>
             <div class="cz-like__box">
+              <div class="cz-like__field">
               <input id="czLike" type="text" role="combobox" aria-expanded="false" aria-controls="czLikeList" aria-autocomplete="list"
                 placeholder="For example, Light Blue" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="140">
               <button class="cz-like__clear" id="czLikeClear" aria-label="Clear the perfume" hidden>✕</button>
+              </div>
+              <button class="cz-like__go" id="czLikeGo" hidden></button>
               <ul class="cz-like__list" id="czLikeList" role="listbox" aria-label="Perfumes" hidden></ul>
             </div>
             <p class="cz-like__none" id="czLikeNone" role="status"></p>
@@ -258,6 +261,7 @@
 
   const picked = new Set();
   let liked = null; // the perfume the customer named; naming one and picking notes replace each other
+  let chosen = false; // false while `liked` is only our best guess from what is typed so far
 
   function matches() {
     const sel = [...picked];
@@ -333,10 +337,13 @@
     $("#czPicked").innerHTML = [...picked].map((id) => `<button data-unpick="${id}" style="--n:${fam(id).color}" aria-label="Remove ${esc(fam(id).label)}">${esc(fam(id).label)} <b aria-hidden="true">×</b></button>`).join("");
 
     const jump = $("#czJump");
+    const go = $("#czLikeGo");
+    go.hidden = !liked || chosen;
     $("#czLikeClear").hidden = !$("#czLike").value;
     if (liked) {
       const n = renderLiked();
-      jump.hidden = n === 0;
+      go.innerHTML = `${n ? `See ${n} ${n === 1 ? "match" : "matches"}` : "See results"} for ${esc(liked.name)} <span aria-hidden="true">↓</span>`;
+      jump.hidden = n === 0 || !chosen; // while typing, the button under the box does this
       jump.innerHTML = `See ${n} ${n === 1 ? "match" : "matches"} <span aria-hidden="true">↓</span>`;
       if (announce) $("#czStatus").textContent = `${$("#czCount").textContent}. ${n} ${n === 1 ? "fragrance" : "fragrances"}`;
       return;
@@ -394,6 +401,7 @@
   }
   function choose(r) {
     liked = r;
+    chosen = true;
     picked.clear();
     like.value = r.name;
     likeNone.textContent = "";
@@ -404,6 +412,7 @@
   }
   function forget() {
     liked = null;
+    chosen = false;
     like.value = "";
     likeNone.textContent = "";
     showOptions([]);
@@ -412,9 +421,18 @@
 
   like.addEventListener("input", () => {
     likeNone.textContent = "";
-    if (liked) { liked = null; render(); }
+    const typed = plain(like.value);
+    const found = typed.length > 1 ? findPerfumes(like.value) : [];
+    // The matches for the likeliest name show right away; the list is there to pick another one
+    const guess = found.length && (typed.length > 2 || plain(found[0].name) === typed) ? found[0] : null;
+    if (guess !== liked || chosen) {
+      liked = guess;
+      chosen = false;
+      if (guess) picked.clear();
+      render();
+      $("#czResults").scrollTop = 0;
+    }
     $("#czLikeClear").hidden = !like.value;
-    const found = plain(like.value).length > 1 ? findPerfumes(like.value) : [];
     showOptions(found);
     if (!found.length && plain(like.value).length > 3) unknown();
   });
@@ -428,7 +446,7 @@
     }
   });
   like.addEventListener("blur", () => showOptions([]));
-  like.addEventListener("focus", () => { if (!liked && plain(like.value).length > 1) showOptions(findPerfumes(like.value)); });
+  like.addEventListener("focus", () => { if (!chosen && plain(like.value).length > 1) showOptions(findPerfumes(like.value)); });
   likeList.addEventListener("pointerdown", (e) => e.preventDefault()); // keep the box focused until the click lands
 
   /* ---------------- Open / close ---------------- */
@@ -470,6 +488,7 @@
     const note = attr("data-note");
     const option = attr("data-option");
     if (option != null) return choose(options[+option]);
+    if (t.closest("#czLikeGo")) { if (liked) choose(liked); return; }
     if (t.closest("#czLikeClear")) { forget(); render({ announce: true }); like.focus(); return; }
     if (note) { forget(); picked.has(note) ? picked.delete(note) : picked.add(note); return render({ announce: true }); }
     const un = attr("data-unpick");
