@@ -53,6 +53,6 @@ homepage**: test locally first. After editing `index.html`, run `python tools/bu
 | `js/store.js` | Shop logic: browsing, details, grid, bag, checkout |
 | `js/catalog.js` | Generated product data |
 | `js/concierge.js`, `css/concierge.css` | Scent concierge: note picker and matches |
-| `assets/notes/` | Note pictures for the concierge (SVG illustrations) |
+| `assets/notes/` | Note photos for the concierge (WebP, CC0; sources in `SOURCES.md`). The older SVG drawings are no longer used |
 | `css/store.css` | Styles |
 | `tools/build_catalog.py` | Builds the catalogue and photo cut-outs from the Shopify feed |
