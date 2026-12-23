@@ -31,6 +31,9 @@ PHOTO_VERSION = 4  # bump when the cut-outs change, so browsers fetch the new ph
 # share of the photo in the outline of these products.
 CLOSE_GAPS = {"ariana-grande-cloud-body-mist-236ml-8-fl-oz-fragrance-spray": 0.06}
 
+# Outlines with real gaps (the horse-head cap): do not fill them in.
+KEEP_GAPS = {"al-wataniah-qahir-eternal-edp-100-ml"}
+
 # Shelf sections, in wall order. Brands inside a section keep this order too.
 SECTIONS = [
     ("designer", "Designer houses", ["Lancôme", "Yves Saint Laurent", "Armani", "Ralph Lauren", "Versace", "Ariana Grande"]),
@@ -168,7 +171,7 @@ def blurb_of(d, title, notes):
     return out
 
 
-def cutout(src: Path, dst: Path, close=0.0):
+def cutout(src: Path, dst: Path, close=0.0, fill=True):
     """Remove the white studio background (connected to the border), feather the edge, crop.
 
     Photos are kept up to 1600 px (never enlarged) so they stay sharp on 2x and 3x phone screens."""
@@ -218,7 +221,7 @@ def cutout(src: Path, dst: Path, close=0.0):
         ys = np.nonzero(fg[:, x])[0]
         cols[ys[0]:ys[-1] + 1, x] = True
     hull = rows & cols
-    if (hull & ~fg).sum() < 0.12 * fg.sum():
+    if fill and (hull & ~fg).sum() < 0.12 * fg.sum():
         fg = hull
     # Studio floors leave a pale "foot" under the product, wider than the product itself (Yara):
     # in the lowest rows, keep only what lies within the width the product has just above them.
@@ -307,7 +310,7 @@ def main():
         d = plain(p["body_html"])
         notes = notes_of(d)
         raw = RAW / f"{p['handle']}.img"
-        (iw, ih), color = cutout(raw, OUT_IMG / f"{p['handle']}.webp", CLOSE_GAPS.get(p["handle"], 0))
+        (iw, ih), color = cutout(raw, OUT_IMG / f"{p['handle']}.webp", CLOSE_GAPS.get(p["handle"], 0), p["handle"] not in KEEP_GAPS)
         section = next(s[0] for s in SECTIONS if brand in s[2])
         items.append({
             "id": p["handle"],

@@ -681,8 +681,8 @@ window.AIHAA_CATALOG = {
     "base": "Agarwood (Oud), Patchouli, Vanilla, Sandalwood, Musk, Labdanum, Cashmere Wood, Suede"
    },
    "blurb": "",
-   "image": "assets/products/al-wataniah-qahir-eternal-edp-100-ml.webp?v=3",
-   "aspect": 0.4502,
+   "image": "assets/products/al-wataniah-qahir-eternal-edp-100-ml.webp?v=4",
+   "aspect": 0.4288,
    "color": "#d9cbb8",
    "section": "arabian",
    "url": "https://kality.us/products/al-wataniah-qahir-eternal-edp-100-ml",
