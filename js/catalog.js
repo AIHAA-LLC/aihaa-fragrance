@@ -752,9 +752,9 @@ window.AIHAA_CATALOG = {
     "base": "Cedar amberwood, Iso e super, Sandalwood"
    },
    "blurb": "",
-   "image": "assets/products/musim-ghawi-edp-100-ml-com-caixa.webp?v=4",
-   "aspect": 0.4749,
-   "color": "#88eada",
+   "image": "assets/products/musim-ghawi-edp-100-ml-com-caixa.webp?v=5",
+   "aspect": 0.459,
+   "color": "#89ebdb",
    "section": "arabian",
    "url": "https://kality.us/products/musim-ghawi-edp-100-ml-com-caixa",
    "title": "DUMONT - MURJAN GHAWI 3.4 EDP"
@@ -777,9 +777,9 @@ window.AIHAA_CATALOG = {
     "base": "Vanilla"
    },
    "blurb": "",
-   "image": "assets/products/vurv-diannah-pour-femme-edp-100-ml.webp?v=3",
-   "aspect": 0.4941,
-   "color": "#ead2b7",
+   "image": "assets/products/vurv-diannah-pour-femme-edp-100-ml.webp?v=4",
+   "aspect": 0.6399,
+   "color": "#ebb7b5",
    "section": "arabian",
    "url": "https://kality.us/products/vurv-diannah-pour-femme-edp-100-ml",
    "title": "VÛRV — Diannah Pour Femme EDP 100 ml"

@@ -25,7 +25,7 @@ RAW = ROOT / "data" / "raw-photos"
 OUT_IMG = ROOT / "assets" / "products"
 OUT_JS = ROOT / "js" / "catalog.js"
 STORE_URL = "https://kality.us"
-PHOTO_VERSION = 4  # bump when the cut-outs change, so browsers fetch the new photos
+PHOTO_VERSION = 5  # bump when the cut-outs change, so browsers fetch the new photos
 
 # Clear caps fade into the white background and the cut-out loses a bite of them: close gaps up to this
 # share of the photo in the outline of these products.
@@ -40,8 +40,6 @@ CUT_BELOW = {
     "edp-nv-mango-ice-unisex-3-3-oz": [(0, 1088), (222, 1088), (229, 1104), (320, 1126), (330, 1126), (619, 1111), (650, 1088), (700, 1088),
                                        (772, 1093), (1200, 1127), (1212, 1126), (1349, 1090), (1600, 1090)],
     "nylaa-premium-oriental-odyssey": [(0, 1353), (708, 1353), (818, 1448), (828, 1453), (1046, 1453), (1056, 1448), (1185, 1337), (1191, 1337)],
-    "musim-ghawi-edp-100-ml-com-caixa": [(0, 640), (294, 640), (295, 649), (301, 660), (331, 669), (364, 673), (414, 675), (469, 673), (508, 668),
-                                         (530, 659), (535.5, 649), (537, 640), (828, 640)],
     "lattafa-ekhtiari-edp-100-ml": [(0, 1380), (64, 1380), (67, 1394), (81, 1403), (106, 1411), (231, 1415), (416, 1413), (618, 1408), (636, 1396),
                                     (650, 1381), (694, 1381)],
 }
@@ -194,12 +192,68 @@ def blurb_of(d, title, notes):
     return out
 
 
+def save_cutout(rgba, dst: Path, k0, stands, touches):
+    """Crop a cut-out photo, save it with its lighter copy; returns (size, accent colour, where it stands)."""
+    alpha = rgba.getchannel("A")
+    w, h = rgba.size
+    S = max(w, h)
+    bbox = alpha.point(lambda v: 255 if v > 24 else 0).getbbox() or (0, 0, w, h)
+    pad = max(6, S // 150)
+    bbox = (max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(w, bbox[2] + pad), min(h, bbox[3] + pad))
+    rgba = rgba.crop(bbox)
+    # Lighter encoding with a size budget: busy textures (glitter, foil) step down in quality
+    for q in (82, 76, 70):
+        rgba.save(dst, "WEBP", quality=q, alpha_quality=80, method=6)
+        if dst.stat().st_size <= 90_000:
+            break
+    # Phones and tablets get a lighter copy, 1024 px on the long side (js/world.js picks it on touch
+    # screens): enough for the close-up on a phone, half the download and GPU upload
+    small = dst.parent / "m" / dst.name
+    small.parent.mkdir(exist_ok=True)
+    m = rgba.copy()
+    m.thumbnail((1024, 1024), Image.LANCZOS)
+    for q in (82, 76, 70):
+        m.save(small, "WEBP", quality=q, alpha_quality=80, method=6)
+        if small.stat().st_size <= 60_000:
+            break
+
+    # Accent colour: average of saturated product pixels
+    small = rgba.copy()
+    small.thumbnail((80, 80))
+    acc, n = [0, 0, 0], 0
+    for r, g, b, a in (small.get_flattened_data() if hasattr(small, 'get_flattened_data') else small.getdata()):
+        if a < 200:
+            continue
+        mx, mn = max(r, g, b), min(r, g, b)
+        if mx - mn < 40 or mx < 60:
+            continue
+        acc[0] += r; acc[1] += g; acc[2] += b; n += 1
+    if n < 12:
+        color = "#d9cbb8"
+    else:
+        r, g, b = (c / n for c in acc)
+        # lift toward a pleasant, bright UI accent
+        m = max(r, g, b) or 1
+        k = 235 / m
+        color = "#%02x%02x%02x" % tuple(int(min(255, c * k)) for c in (r, g, b))
+    stand = None
+    if stands:
+        bw, bh = rgba.size
+        stand = [[round((x * k0 - bbox[0]) / bw, 4), round(max(0, bbox[1] + bh - y * k0) / bh, 4)] for x, y in stands]
+        stand = {"line": stand, "touch": [[round((x * k0 - bbox[0]) / bw, 4) for x in t] for t in touches]}
+    return rgba.size, color, stand
+
+
 def cutout(src: Path, dst: Path, close=0.0, fill=True, below=None, stands=None, touches=()):
     """Remove the white studio background (connected to the border), feather the edge, crop.
 
     Photos are kept up to 1600 px (never enlarged) so they stay sharp on 2x and 3x phone screens."""
-    im = Image.open(src).convert("RGB")
+    im = Image.open(src)
     full = im.width
+    if im.mode == "RGBA":  # cut out by hand already (a white bottle, a tassel, a busy background): keep its own outline
+        im.thumbnail((1600, 1600), Image.LANCZOS)
+        return save_cutout(im, dst, im.width / full, stands, touches)
+    im = im.convert("RGB")
     im.thumbnail((1600, 1600))
     w, h = im.size
     k0 = w / full
@@ -280,51 +334,7 @@ def cutout(src: Path, dst: Path, close=0.0, fill=True, below=None, stands=None, 
     rgb = np.where(band, np.clip(fill, 0, 255), rgb)
     rgba = Image.fromarray(rgb.astype(np.uint8), "RGB")
     rgba.putalpha(alpha)
-    bbox = alpha.point(lambda v: 255 if v > 24 else 0).getbbox() or (0, 0, w, h)
-    pad = max(6, S // 150)
-    bbox = (max(0, bbox[0] - pad), max(0, bbox[1] - pad), min(w, bbox[2] + pad), min(h, bbox[3] + pad))
-    rgba = rgba.crop(bbox)
-    # Lighter encoding with a size budget: busy textures (glitter, foil) step down in quality
-    for q in (82, 76, 70):
-        rgba.save(dst, "WEBP", quality=q, alpha_quality=80, method=6)
-        if dst.stat().st_size <= 90_000:
-            break
-    # Phones and tablets get a lighter copy, 1024 px on the long side (js/world.js picks it on touch
-    # screens): enough for the close-up on a phone, half the download and GPU upload
-    small = dst.parent / "m" / dst.name
-    small.parent.mkdir(exist_ok=True)
-    m = rgba.copy()
-    m.thumbnail((1024, 1024), Image.LANCZOS)
-    for q in (82, 76, 70):
-        m.save(small, "WEBP", quality=q, alpha_quality=80, method=6)
-        if small.stat().st_size <= 60_000:
-            break
-
-    # Accent colour: average of saturated product pixels
-    small = rgba.copy()
-    small.thumbnail((80, 80))
-    acc, n = [0, 0, 0], 0
-    for r, g, b, a in (small.get_flattened_data() if hasattr(small, 'get_flattened_data') else small.getdata()):
-        if a < 200:
-            continue
-        mx, mn = max(r, g, b), min(r, g, b)
-        if mx - mn < 40 or mx < 60:
-            continue
-        acc[0] += r; acc[1] += g; acc[2] += b; n += 1
-    if n < 12:
-        color = "#d9cbb8"
-    else:
-        r, g, b = (c / n for c in acc)
-        # lift toward a pleasant, bright UI accent
-        m = max(r, g, b) or 1
-        k = 235 / m
-        color = "#%02x%02x%02x" % tuple(int(min(255, c * k)) for c in (r, g, b))
-    stand = None
-    if stands:
-        bw, bh = rgba.size
-        stand = [[round((x * k0 - bbox[0]) / bw, 4), round(max(0, bbox[1] + bh - y * k0) / bh, 4)] for x, y in stands]
-        stand = {"line": stand, "touch": [[round((x * k0 - bbox[0]) / bw, 4) for x in t] for t in touches]}
-    return rgba.size, color, stand
+    return save_cutout(rgba, dst, k0, stands, touches)
 
 
 def main():
