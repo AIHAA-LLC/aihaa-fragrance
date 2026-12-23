@@ -25,7 +25,11 @@ RAW = ROOT / "data" / "raw-photos"
 OUT_IMG = ROOT / "assets" / "products"
 OUT_JS = ROOT / "js" / "catalog.js"
 STORE_URL = "https://kality.us"
-PHOTO_VERSION = 3  # bump when the cut-outs change, so browsers fetch the new photos
+PHOTO_VERSION = 4  # bump when the cut-outs change, so browsers fetch the new photos
+
+# Clear caps fade into the white background and the cut-out loses a bite of them: close gaps up to this
+# share of the photo in the outline of these products.
+CLOSE_GAPS = {"ariana-grande-cloud-body-mist-236ml-8-fl-oz-fragrance-spray": 0.06}
 
 # Shelf sections, in wall order. Brands inside a section keep this order too.
 SECTIONS = [
@@ -164,7 +168,7 @@ def blurb_of(d, title, notes):
     return out
 
 
-def cutout(src: Path, dst: Path):
+def cutout(src: Path, dst: Path, close=0.0):
     """Remove the white studio background (connected to the border), feather the edge, crop.
 
     Photos are kept up to 1600 px (never enlarged) so they stay sharp on 2x and 3x phone screens."""
@@ -197,6 +201,12 @@ def cutout(src: Path, dst: Path):
                 mask[ny * w + nx] = 1
                 q.append((nx, ny))
     fg = np.frombuffer(bytes(mask), dtype=np.uint8).reshape(h, w) == 0
+    if close:
+        k = int(S * close) | 1
+        room = k  # margin, so the closing does not stick to the photo's edge
+        big = Image.fromarray((np.pad(fg, room) * 255).astype(np.uint8), "L")
+        big = big.filter(ImageFilter.MaxFilter(k)).filter(ImageFilter.MinFilter(k))
+        fg = np.asarray(big)[room:-room, room:-room] > 127
     # Fill holes inside the silhouette (pale glass the flood fill leaked into):
     # the orthogonal hull, rows AND columns, so the gap between a bottle and its box stays open.
     rows = np.zeros_like(fg)
@@ -297,7 +307,7 @@ def main():
         d = plain(p["body_html"])
         notes = notes_of(d)
         raw = RAW / f"{p['handle']}.img"
-        (iw, ih), color = cutout(raw, OUT_IMG / f"{p['handle']}.webp")
+        (iw, ih), color = cutout(raw, OUT_IMG / f"{p['handle']}.webp", CLOSE_GAPS.get(p["handle"], 0))
         section = next(s[0] for s in SECTIONS if brand in s[2])
         items.append({
             "id": p["handle"],

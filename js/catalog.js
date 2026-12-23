@@ -355,9 +355,9 @@ window.AIHAA_CATALOG = {
    "compareAt": null,
    "notes": null,
    "blurb": "Experience the dreamy scent of Cloud by Ariana Grande in a light and refreshing body mist. This delicately perfumed body spray envelops the skin with a soft and uplifting fragrance inspired by the iconic Cloud perfume.",
-   "image": "assets/products/ariana-grande-cloud-body-mist-236ml-8-fl-oz-fragrance-spray.webp?v=3",
-   "aspect": 0.2533,
-   "color": "#b49aeb",
+   "image": "assets/products/ariana-grande-cloud-body-mist-236ml-8-fl-oz-fragrance-spray.webp?v=4",
+   "aspect": 0.2485,
+   "color": "#8d5aeb",
    "section": "designer",
    "url": "https://kality.us/products/ariana-grande-cloud-body-mist-236ml-8-fl-oz-fragrance-spray",
    "title": "Ariana Grande Cloud Body Mist – 236ml / 8 fl oz Fragrance Spray"
@@ -510,9 +510,9 @@ window.AIHAA_CATALOG = {
     "base": "Vanilla, Ambroxan, Woody Notes, Amber"
    },
    "blurb": "",
-   "image": "assets/products/lattafa-sheikh-al-shuyukh-supreme-edp-100-ml.webp?v=3",
-   "aspect": 0.5283,
-   "color": "#d8ebbe",
+   "image": "assets/products/lattafa-sheikh-al-shuyukh-supreme-edp-100-ml.webp?v=4",
+   "aspect": 0.6753,
+   "color": "#a8ebe2",
    "section": "arabian",
    "url": "https://kality.us/products/lattafa-sheikh-al-shuyukh-supreme-edp-100-ml",
    "title": "Lattafa — Sheikh Al Shuyukh Supreme EDP 100 ml"
@@ -535,8 +535,8 @@ window.AIHAA_CATALOG = {
     "base": "Vanilla, Musk, Sandalwood"
    },
    "blurb": "",
-   "image": "assets/products/lattafa-yara-air-freshener-300-ml.webp?v=3",
-   "aspect": 0.2331,
+   "image": "assets/products/lattafa-yara-air-freshener-300-ml.webp?v=4",
+   "aspect": 0.2368,
    "color": "#ebb8d4",
    "section": "arabian",
    "url": "https://kality.us/products/lattafa-yara-air-freshener-300-ml",
