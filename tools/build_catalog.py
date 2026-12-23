@@ -34,6 +34,29 @@ CLOSE_GAPS = {"ariana-grande-cloud-body-mist-236ml-8-fl-oz-fragrance-spray": 0.0
 # Outlines with real gaps (the horse-head cap): do not fill them in.
 KEEP_GAPS = {"al-wataniah-qahir-eternal-edp-100-ml"}
 
+# Photos that come with their own studio reflection or shadow under the product: everything below this line
+# (x, y in raw-photo pixels, left to right) is thrown away, and the 3D shelf draws its own reflection.
+CUT_BELOW = {
+    "edp-nv-mango-ice-unisex-3-3-oz": [(0, 1088), (222, 1088), (229, 1104), (320, 1126), (330, 1126), (619, 1111), (650, 1088), (700, 1088),
+                                       (772, 1093), (1200, 1127), (1212, 1126), (1349, 1090), (1600, 1090)],
+    "nylaa-premium-oriental-odyssey": [(0, 1353), (708, 1353), (818, 1448), (828, 1453), (1046, 1453), (1056, 1448), (1185, 1337), (1191, 1337)],
+    "musim-ghawi-edp-100-ml-com-caixa": [(0, 640), (294, 640), (295, 649), (301, 660), (331, 669), (364, 673), (414, 675), (469, 673), (508, 668),
+                                         (530, 659), (535.5, 649), (537, 640), (828, 640)],
+    "lattafa-ekhtiari-edp-100-ml": [(0, 1380), (64, 1380), (67, 1394), (81, 1403), (106, 1411), (231, 1415), (416, 1413), (618, 1408), (636, 1396),
+                                    (650, 1381), (694, 1381)],
+}
+# Where the product stands, when a bottle and its box (or a turned box) touch the shelf at different heights in
+# the photo: same coordinates; a repeated x is a step. js/world.js mirrors each part around its own base.
+STANDS_ON = {
+    "edp-nv-mango-ice-unisex-3-3-oz": [(0, 1104), (229, 1104), (325, 1126), (650, 1109), (700, 1109), (700, 1093), (772, 1093), (1205, 1127), (1349, 1090), (1600, 1090)],
+    "nylaa-premium-oriental-odyssey": [(0, 1353), (700, 1353), (700, 1453), (1191, 1453)],
+}
+# The stretches (x from, x to) that really touch the shelf: each gets a soft contact shadow.
+TOUCHES = {
+    "edp-nv-mango-ice-unisex-3-3-oz": [(226, 646), (770, 1351)],
+    "nylaa-premium-oriental-odyssey": [(4, 684), (806, 1068)],
+}
+
 # Shelf sections, in wall order. Brands inside a section keep this order too.
 SECTIONS = [
     ("designer", "Designer houses", ["Lancôme", "Yves Saint Laurent", "Armani", "Ralph Lauren", "Versace", "Ariana Grande"]),
@@ -171,13 +194,17 @@ def blurb_of(d, title, notes):
     return out
 
 
-def cutout(src: Path, dst: Path, close=0.0, fill=True):
+def cutout(src: Path, dst: Path, close=0.0, fill=True, below=None, stands=None, touches=()):
     """Remove the white studio background (connected to the border), feather the edge, crop.
 
     Photos are kept up to 1600 px (never enlarged) so they stay sharp on 2x and 3x phone screens."""
     im = Image.open(src).convert("RGB")
+    full = im.width
     im.thumbnail((1600, 1600))
     w, h = im.size
+    k0 = w / full
+    line = lambda pts: np.interp(np.arange(w) + 0.5, [x * k0 for x, _ in pts], [y * k0 for _, y in pts])
+    floor = np.arange(h)[:, None] + 0.5 > line(below)[None, :] if below else None
     S = max(w, h)  # edge widths below scale with the photo
     px = im.load()
 
@@ -204,6 +231,8 @@ def cutout(src: Path, dst: Path, close=0.0, fill=True):
                 mask[ny * w + nx] = 1
                 q.append((nx, ny))
     fg = np.frombuffer(bytes(mask), dtype=np.uint8).reshape(h, w) == 0
+    if floor is not None:
+        fg = fg & ~floor
     if close:
         k = int(S * close) | 1
         room = k  # margin, so the closing does not stick to the photo's edge
@@ -223,6 +252,8 @@ def cutout(src: Path, dst: Path, close=0.0, fill=True):
     hull = rows & cols
     if fill and (hull & ~fg).sum() < 0.12 * fg.sum():
         fg = hull
+    if floor is not None:
+        fg = fg & ~floor
     # Studio floors leave a pale "foot" under the product, wider than the product itself (Yara):
     # in the lowest rows, keep only what lies within the width the product has just above them.
     ys = np.nonzero(fg.any(1))[0]
@@ -288,7 +319,12 @@ def cutout(src: Path, dst: Path, close=0.0, fill=True):
         m = max(r, g, b) or 1
         k = 235 / m
         color = "#%02x%02x%02x" % tuple(int(min(255, c * k)) for c in (r, g, b))
-    return rgba.size, color
+    stand = None
+    if stands:
+        bw, bh = rgba.size
+        stand = [[round((x * k0 - bbox[0]) / bw, 4), round(max(0, bbox[1] + bh - y * k0) / bh, 4)] for x, y in stands]
+        stand = {"line": stand, "touch": [[round((x * k0 - bbox[0]) / bw, 4) for x in t] for t in touches]}
+    return rgba.size, color, stand
 
 
 def main():
@@ -310,7 +346,8 @@ def main():
         d = plain(p["body_html"])
         notes = notes_of(d)
         raw = RAW / f"{p['handle']}.img"
-        (iw, ih), color = cutout(raw, OUT_IMG / f"{p['handle']}.webp", CLOSE_GAPS.get(p["handle"], 0), p["handle"] not in KEEP_GAPS)
+        (iw, ih), color, stand = cutout(raw, OUT_IMG / f"{p['handle']}.webp", CLOSE_GAPS.get(p["handle"], 0), p["handle"] not in KEEP_GAPS,
+                                         CUT_BELOW.get(p["handle"]), STANDS_ON.get(p["handle"]), TOUCHES.get(p["handle"], ()))
         section = next(s[0] for s in SECTIONS if brand in s[2])
         items.append({
             "id": p["handle"],
@@ -329,6 +366,7 @@ def main():
             "image": f"assets/products/{p['handle']}.webp?v={PHOTO_VERSION}",
             "aspect": round(iw / ih, 4),
             "color": color,
+            **({"stand": stand} if stand else {}),
             "section": section,
             "url": f"{STORE_URL}/products/{p['handle']}",
             "title": title,

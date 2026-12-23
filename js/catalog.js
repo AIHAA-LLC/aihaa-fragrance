@@ -485,9 +485,9 @@ window.AIHAA_CATALOG = {
     "base": "Musk, Vanilla, Tonka Bean"
    },
    "blurb": "",
-   "image": "assets/products/lattafa-ekhtiari-edp-100-ml.webp?v=3",
-   "aspect": 0.4699,
-   "color": "#ebc0a2",
+   "image": "assets/products/lattafa-ekhtiari-edp-100-ml.webp?v=4",
+   "aspect": 0.487,
+   "color": "#eabfa2",
    "section": "arabian",
    "url": "https://kality.us/products/lattafa-ekhtiari-edp-100-ml",
    "title": "Lattafa — Ekhtiari EDP 100 ml"
@@ -752,9 +752,9 @@ window.AIHAA_CATALOG = {
     "base": "Cedar amberwood, Iso e super, Sandalwood"
    },
    "blurb": "",
-   "image": "assets/products/musim-ghawi-edp-100-ml-com-caixa.webp?v=3",
-   "aspect": 0.4508,
-   "color": "#89ebd9",
+   "image": "assets/products/musim-ghawi-edp-100-ml-com-caixa.webp?v=4",
+   "aspect": 0.4749,
+   "color": "#88eada",
    "section": "arabian",
    "url": "https://kality.us/products/musim-ghawi-edp-100-ml-com-caixa",
    "title": "DUMONT - MURJAN GHAWI 3.4 EDP"
@@ -802,9 +802,10 @@ window.AIHAA_CATALOG = {
     "base": "Caramel, vanilla, labdanum, tobacco, tonka bean, musk, amber, leather, sandalwood"
    },
    "blurb": "",
-   "image": "assets/products/nylaa-premium-oriental-odyssey.webp?v=3",
-   "aspect": 0.7951,
-   "color": "#64e4eb",
+   "image": "assets/products/nylaa-premium-oriental-odyssey.webp?v=4",
+   "aspect": 0.8141,
+   "color": "#64e4ea",
+   "stand": {"line": [[0.0, 0.0752], [0.5877, 0.0752], [0.5877, 0.0068], [1.0, 0.0068]], "touch": [[0.0034, 0.5743], [0.6767, 0.8967]]},
    "section": "arabian",
    "url": "https://kality.us/products/nylaa-premium-oriental-odyssey",
    "title": "Nylaa Premium Oriental Odyssey"
@@ -1007,9 +1008,10 @@ window.AIHAA_CATALOG = {
     "base": "Woody, Vanilla, Warm Spicy"
    },
    "blurb": "",
-   "image": "assets/products/edp-nv-mango-ice-unisex-3-3-oz.webp?v=3",
-   "aspect": 1.045,
-   "color": "#eb9f3b",
+   "image": "assets/products/edp-nv-mango-ice-unisex-3-3-oz.webp?v=4",
+   "aspect": 1.1346,
+   "color": "#eb9d39",
+   "stand": {"line": [[-0.1818, 0.0334], [0.0165, 0.0334], [0.0996, 0.0118], [0.381, 0.0285], [0.4242, 0.0285], [0.4242, 0.0442], [0.4866, 0.0442], [0.8615, 0.0108], [0.9861, 0.0472], [1.2035, 0.0472]], "touch": [[0.0139, 0.3775], [0.4848, 0.9879]]},
    "section": "everyday",
    "url": "https://kality.us/products/edp-nv-mango-ice-unisex-3-3-oz",
    "title": "EDP NV MANGO ICE UNISEX 3.3 oz"

@@ -567,22 +567,70 @@ interior.add(products);
 const REFL_VERT = `
   varying vec3 vW;
   void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+// A bottle next to its box touches the shelf at two heights in the photo ("stand" in the catalogue): then each
+// column is mirrored around its own base, and gets its own soft shadow there.
+const REFL_COMMON = `
+  uniform sampler2D map; uniform sampler2D stand; uniform vec2 size; uniform float strength; uniform float shade; uniform vec3 tint;
+  vec4 mirrored(float x, float below, float depth) {
+    vec3 st = texture2D(stand, vec2(x, 0.5)).rgb; // base height, contact shadow, reflection
+    float b = st.r;
+    float hgt = b + below;                       // distance under this column's base = height of the mirrored bit
+    if (hgt < (shade > 0.0 ? -0.01 : 0.0) || b + hgt > 1.0) return vec4(0.0);  // starts just behind the base: no light line
+    hgt = max(hgt, 0.0);
+    vec4 c = texture2D(map, vec2(x, b + hgt), 1.5);
+    float r = c.a * strength * st.b * (1.0 - smoothstep(0.0, 0.5, hgt)) * depth;
+    float s = shade * st.g * (0.6 * exp(-hgt * size.y / 0.006) + 0.4 * exp(-hgt * size.y / 0.03));
+    float a = r + s * (1.0 - r);
+    return vec4(c.rgb * tint * r / max(a, 1e-4), a);
+  }`;
 const REFL_FRAG = `
-  uniform sampler2D map; uniform vec3 base; uniform vec2 size; uniform float strength; uniform vec3 tint;
+  ${REFL_COMMON}
+  uniform vec3 base; uniform float turn;
   varying vec3 vW;
+  // to the bottle's own axes, so the reflection turns with it
+  vec3 local(vec3 p) { p -= base; float c = cos(turn), s = sin(turn); return vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z); }
   void main() {
-    vec3 d = vW - cameraPosition;
+    vec3 p = local(vW), d = p - local(cameraPosition);
     d.y = -d.y;
-    if (d.z > -1e-4 || vW.z <= base.z) discard;
-    vec3 q = vW + d * ((base.z - vW.z) / d.z);
-    vec2 uv = vec2((q.x - base.x) / size.x + 0.5, (q.y - base.y) / size.y);
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
-    vec4 c = texture2D(map, uv, 1.5);
-    float fade = (1.0 - smoothstep(0.0, 0.5, uv.y)) * (1.0 - smoothstep(0.02, 0.2, vW.z - base.z));
-    gl_FragColor = vec4(c.rgb * tint, c.a * strength * fade);
+    if (d.z > -1e-4 || p.z <= 0.0) discard;
+    vec3 q = p - d * (p.z / d.z);
+    if (shade > 0.0) q.y -= 2.0 * p.y;           // meets the part drawn behind the photo without a seam
+    float x = q.x / size.x + 0.5;
+    if (x < 0.0 || x > 1.0) discard;
+    gl_FragColor = mirrored(x, q.y / size.y, 1.0 - smoothstep(0.02, 0.2, p.z));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
+// The same, for the bit of shelf seen between a raised base and the lowest one: drawn in the photo's plane
+const REFL_BACK_FRAG = `
+  ${REFL_COMMON}
+  uniform float top;
+  varying vec2 vUv;
+  void main() {
+    if (vUv.y * top * size.y < 0.0015) discard;  // from here down the shelf strip takes over
+    gl_FragColor = mirrored(vUv.x, -vUv.y * top, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+const FLAT = new THREE.DataTexture(new Float32Array([0, 0, 1, 1]), 1, 1, THREE.RGBAFormat, THREE.FloatType);
+FLAT.needsUpdate = true;
+function standTexture({ line: pts, touch }) {
+  const N = 1024, a = new Float32Array(N * 4), soft = THREE.MathUtils.smoothstep;
+  for (let i = 0; i < N; i++) {
+    const x = (i + 0.5) / N;
+    let k = 0;
+    while (k < pts.length - 2 && pts[k + 1][0] <= x) k++;
+    const [x0, y0] = pts[k], [x1, y1] = pts[k + 1];
+    a[i * 4] = y0 + (y1 - y0) * THREE.MathUtils.clamp((x - x0) / Math.max(1e-6, x1 - x0), 0, 1);
+    a[i * 4 + 1] = Math.max(0, ...touch.map(([l, r]) => soft(x, l - 0.012, l + 0.03) * (1 - soft(x, r - 0.03, r + 0.012))));
+    // the reflection behind a step fades out instead of ending in a hard edge
+    a[i * 4 + 2] = pts.reduce((m, p, n) => (n && p[0] === pts[n - 1][0] ? m * soft(Math.abs(x - p[0]), 0, 0.09) : m), 1);
+    a[i * 4 + 3] = 1;
+  }
+  const t = new THREE.DataTexture(a, N, 1, THREE.RGBAFormat, THREE.FloatType); // nearest filtering: steps stay sharp
+  t.needsUpdate = true;
+  return t;
+}
 // Soft shadow on the back panel: the photo's silhouette, heavily blurred through its smaller mip levels
 const HALO_VERT = `
   varying vec2 vUv;
@@ -617,7 +665,10 @@ const displays = PRODUCTS.map((p, i) => {
 
   const shelfFront = ROOM.zBack + (s.row === ROWS.length - 1 ? CAB_D : SHELF_D);
   const reflMat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: PHOTOS[i] }, base: { value: new THREE.Vector3() }, size: { value: new THREE.Vector2() }, strength: { value: 0.3 }, tint: { value: new THREE.Color(1.0, 0.86, 0.7) } },
+    uniforms: {
+      map: { value: PHOTOS[i] }, base: { value: new THREE.Vector3() }, size: { value: new THREE.Vector2() }, strength: { value: 0.3 }, tint: { value: new THREE.Color(1.0, 0.86, 0.7) },
+      stand: { value: p.stand ? standTexture(p.stand) : FLAT }, shade: { value: p.stand ? 0.8 : 0 }, top: { value: 0 }, turn: { value: 0 },
+    },
     vertexShader: REFL_VERT, fragmentShader: REFL_FRAG, transparent: true, depthWrite: false,
   });
   const reflDepth = shelfFront - 0.006 - s.z;
@@ -626,6 +677,18 @@ const displays = PRODUCTS.map((p, i) => {
   refl.position.set(s.x, s.y + 0.0015, s.z + reflDepth / 2);
   refl.renderOrder = 1;
   products.add(refl);
+  if (p.stand) {
+    // its shadows follow the two bases, so the single ones under the middle go
+    blob.visible = contact.visible = false;
+    const top = Math.max(...p.stand.line.map((s) => s[1])) + 0.012;
+    reflMat.uniforms.top.value = top;
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h * top), new THREE.ShaderMaterial({
+      uniforms: reflMat.uniforms, vertexShader: HALO_VERT, fragmentShader: REFL_BACK_FRAG, transparent: true, depthWrite: false,
+    }));
+    back.geometry.translate(0, h * top / 2, 0);
+    back.renderOrder = -1; // under the photo itself
+    holder.add(back);
+  }
 
   const haloMat = new THREE.ShaderMaterial({
     uniforms: { map: { value: PHOTOS[i] }, opacity: { value: 0.42 }, grow: { value: new THREE.Vector2(1.3, 1.08) } },
@@ -1259,6 +1322,7 @@ function frame(now) {
     d.contact.scale.set(sc, sc, 1);
     const ru = d.reflMat.uniforms;
     ru.base.value.copy(d.holder.position);
+    ru.turn.value = d.holder.rotation.y;
     ru.size.value.set(d.w * sc, d.h * sc);
     ru.strength.value = 0.22 + glow * 0.14;
     d.haloMat.uniforms.opacity.value = 0.42 * (1 - e * 0.5);
